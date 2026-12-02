@@ -2,7 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import org.firstinspires.ftc.robotcore.external.navigation.Pose3D;
 import org.firstinspires.ftc.teamcode.Mechanisms.ADRC_driver;
-//import org.firstinspires.ftc.teamcode.Mechanisms.Camera;
+import org.firstinspires.ftc.teamcode.Mechanisms.Camera;
 import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
@@ -16,7 +16,7 @@ import java.util.Map;
 @TeleOp
 public class EncoderDriveTrain extends LinearOpMode {
     public double MovePower;
-    //private Camera camera;
+    private Camera camera;
     boolean shoot;
     public double targetShootRPM;
     public DcMotorEx FrontLeft, FrontRight, BackLeft, BackRight;
@@ -62,8 +62,8 @@ public class EncoderDriveTrain extends LinearOpMode {
 
         ramp.setPosition(.8);
 
-        //camera = new Camera(hardwareMap, 0);
-        //camera.start();
+        camera = new Camera(hardwareMap, 0);
+        camera.start();
 
         ADRC_driver shooter_adrc = new ADRC_driver(
                 4000.0, // b0: tune based on flywheel acceleration
@@ -79,9 +79,8 @@ public class EncoderDriveTrain extends LinearOpMode {
 
         while (opModeIsActive()) {
 
-            //Map<Integer, double[]> tags2D = camera.getTagInfo2D();
-            //Map<Integer, Pose3D> tags3D = camera.getTagInfo3D();
-
+            Map<Integer, double[]> tags2D = camera.getTagInfo2D();
+            Map<Integer, Pose3D> tags3D = camera.getTagInfo3D();
 
 
             long now = System.nanoTime();
@@ -90,7 +89,7 @@ public class EncoderDriveTrain extends LinearOpMode {
 
             // --- Drivetrain ---
             double drive = -0.8 * gamepad1.left_stick_y;
-            double strafe = -1.7 * gamepad1.left_stick_x;
+            double strafe = 1.7 * gamepad1.left_stick_x;
             double turn = 0.8 * gamepad1.right_stick_x;
             float FLPower = (float) (drive + turn + strafe);
             float FRPower = (float) (drive - turn - strafe);
@@ -104,8 +103,9 @@ public class EncoderDriveTrain extends LinearOpMode {
 
             // --- ADRC Shooter Velocity Control ---
             double currentVelocity = shooter.getVelocity();
+            double motorPower = 0;
             if (shoot) {
-                double motorPower = shooter_adrc.calculate((targetShootRPM/60.0)*-28.0, currentVelocity, dt);
+                motorPower = shooter_adrc.calculate((targetShootRPM / 60.0) * 28.0, currentVelocity, dt);
                 shooter.setPower(motorPower);
             } else {
                 shooter.setPower(0);
@@ -130,14 +130,14 @@ public class EncoderDriveTrain extends LinearOpMode {
             if (gamepad2.right_bumper) shoot = true;
             if (gamepad2.left_bumper) shoot = false;
 
-            if (gamepad2.dpad_down)  targetShootRPM = 1000.0;
+            if (gamepad2.dpad_down) targetShootRPM = 1000.0;
             if (gamepad2.dpad_right) targetShootRPM = 2300.0;
-            if (gamepad2.dpad_left)  targetShootRPM = 3000.0;
-            if (gamepad2.dpad_up)    targetShootRPM = 4000.0;
+            if (gamepad2.dpad_left) targetShootRPM = 3000.0;
+            if (gamepad2.dpad_up) targetShootRPM = 4000.0;
 
             // --- Servos & Drive Speed ---
             if (gamepad2.a) flap.setPosition(0);
-            if (gamepad2.b) flap.setPosition(.3);
+            else flap.setPosition(.3);
             if (gamepad1.a) ramp.setPosition(0);
             if (gamepad1.b) ramp.setPosition(.8);
 
@@ -148,8 +148,9 @@ public class EncoderDriveTrain extends LinearOpMode {
             telemetry.addData("Shooter Active", shoot);
             telemetry.addData("Target vs Actual Vel", "%.0f / %.0f", targetShootRPM, currentVelocity);
             telemetry.addData("Move Power", MovePower);
-            //telemetry.addData("2D",tags2D);
-            //telemetry.addData("3D",tags3D);
+            telemetry.addData("Shoot power %", motorPower);
+            telemetry.addData("2D",tags2D);
+            telemetry.addData("3D",tags3D);
             telemetry.update();
         }
     }
