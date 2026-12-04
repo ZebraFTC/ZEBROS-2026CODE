@@ -15,19 +15,29 @@ import java.util.Map;
 
 @TeleOp
 public class EncoderDriveTrain extends LinearOpMode {
+    // goBILDA 435 RPM (13.7:1) output shaft ticks/rev = 384.5, gear ratio 75:25 = 3:1
+    private static final double TURRET_TICKS_PER_DEG = (384.5 * (75.0 / 25.0)) / 360.0;
+    private static final double TURRET_MAX_DEG = 65.0;
+    private static final double TURRET_DEADBAND_DEG = 1.0;
+    private static final double TURRET_POWER = 0.12;        // Very slow motor power cap
+    private static final int TURRET_MAX_STEP_TICKS = 3;     // Max tick change per loop cycle
+    // Set to -1.0 if positive txDeg needs to move negative turret ticks
+    private static final double TURRET_SIGN = 1.0;
+    // Priority-ordered list of AprilTag IDs the turret is allowed to track
+    private static final int[] TURRET_ALLOWED_TAG_IDS = {1, 2, 3};
+
     public double MovePower;
     private Camera camera;
     boolean shoot;
     public double targetShootRPM;
     public DcMotorEx FrontLeft, FrontRight, BackLeft, BackRight;
+    public DcMotorEx turret;
     public Servo flap, ramp;
     public DcMotor intake, transfer;
     public DcMotorEx shooter;
 
     @Override
     public void runOpMode() {
-
-
         shoot = false;
         MovePower = .95;
         targetShootRPM = 1000.0; // Default ticks/sec
@@ -35,11 +45,18 @@ public class EncoderDriveTrain extends LinearOpMode {
         intake = hardwareMap.get(DcMotor.class, "Intake");
         transfer = hardwareMap.get(DcMotor.class, "Transfer");
         shooter = hardwareMap.get(DcMotorEx.class, "Shooter");
+        turret = hardwareMap.get(DcMotorEx.class, "Turret");
         ramp = hardwareMap.get(Servo.class, "Ramp");
         flap = hardwareMap.get(Servo.class, "Flap");
 
         shooter.setDirection(DcMotorSimple.Direction.REVERSE);
         transfer.setDirection(DcMotorSimple.Direction.REVERSE);
+
+        turret.setDirection(DcMotorSimple.Direction.FORWARD);
+        turret.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        turret.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        turret.setTargetPosition(0);
+        turret.setMode(DcMotor.RunMode.RUN_TO_POSITION);
 
         FrontLeft = hardwareMap.get(DcMotorEx.class, "FL");
         FrontRight = hardwareMap.get(DcMotorEx.class, "FR");
@@ -71,6 +88,9 @@ public class EncoderDriveTrain extends LinearOpMode {
                 10.0    // omegaC: controller bandwidth
         );
 
+        int turretMaxTicks = (int) Math.round(TURRET_MAX_DEG * TURRET_TICKS_PER_DEG);
+        int turretTargetTicks = 0;
+
         waitForStart();
 
         // Initialize timer and observer AFTER waitForStart()
@@ -82,10 +102,38 @@ public class EncoderDriveTrain extends LinearOpMode {
             Map<Integer, double[]> tags2D = camera.getTagInfo2D();
             Map<Integer, Pose3D> tags3D = camera.getTagInfo3D();
 
-
             long now = System.nanoTime();
             double dt = (now - lastTimeNanos) / 1e9;
             lastTimeNanos = now;
+
+            // --- Slow Turret Tracking (+/- 65 deg limit from forward start) ---
+            double[] selectedAngles = getSelectedTagAngles(tags2D, TURRET_ALLOWED_TAG_IDS);
+            int desiredTicks = turretTargetTicks;
+            if (selectedAngles != null) {
+                double txDeg = selectedAngles[0];
+                double effectiveAngleDeg = (Math.abs(txDeg) > TURRET_DEADBAND_DEG)
+                        ? clampDouble(txDeg * TURRET_SIGN, -TURRET_MAX_DEG, TURRET_MAX_DEG)
+                        : 0.0;
+                desiredTicks = clampInt(
+                        (int) Math.round(effectiveAngleDeg * TURRET_TICKS_PER_DEG),
+                        -turretMaxTicks,
+                        turretMaxTicks
+                );
+            }
+
+            // Slew-rate limit target ticks so motion stays slow and smooth
+            int deltaTicks = clampInt(
+                    desiredTicks - turretTargetTicks,
+                    -TURRET_MAX_STEP_TICKS,
+                    TURRET_MAX_STEP_TICKS
+            );
+            turretTargetTicks = clampInt(turretTargetTicks + deltaTicks, -turretMaxTicks, turretMaxTicks);
+
+            if (turret.getMode() != DcMotor.RunMode.RUN_TO_POSITION) {
+                turret.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+            }
+            turret.setTargetPosition(turretTargetTicks);
+            turret.setPower(TURRET_POWER);
 
             // --- Drivetrain ---
             double drive = -0.8 * gamepad1.left_stick_y;
@@ -147,11 +195,34 @@ public class EncoderDriveTrain extends LinearOpMode {
 
             telemetry.addData("Shooter Active", shoot);
             telemetry.addData("Target vs Actual Vel", "%.0f / %.0f", targetShootRPM, currentVelocity);
+            telemetry.addData("Turret Ticks (Cur/Tgt)", "%d / %d (max +/-%d)",
+                    turret.getCurrentPosition(), turretTargetTicks, turretMaxTicks);
             telemetry.addData("Move Power", MovePower);
             telemetry.addData("Shoot power %", motorPower);
-            telemetry.addData("2D",tags2D);
-            telemetry.addData("3D",tags3D);
+            telemetry.addData("2D", tags2D);
+            telemetry.addData("3D", tags3D);
             telemetry.update();
         }
+    }
+
+    private static double[] getSelectedTagAngles(Map<Integer, double[]> tags2D, int[] allowedTagIds) {
+        if (tags2D == null || tags2D.isEmpty() || allowedTagIds == null || allowedTagIds.length == 0) {
+            return null;
+        }
+        for (int id : allowedTagIds) {
+            double[] angles = tags2D.get(id);
+            if (angles != null) {
+                return angles;
+            }
+        }
+        return null;
+    }
+
+    private static int clampInt(int value, int min, int max) {
+        return Math.max(min, Math.min(max, value));
+    }
+
+    private static double clampDouble(double value, double min, double max) {
+        return Math.max(min, Math.min(max, value));
     }
 }
