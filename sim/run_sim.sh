@@ -3,9 +3,9 @@
 # It copies the real auto files from TeamCode, points their System.nanoTime() calls at simulated time,
 # and compiles them against the fake FTC classes in this folder. Nothing in TeamCode is changed.
 #
-#   ./run_sim.sh                          build only
-#   ./run_sim.sh one out.json [options]   one run. Options look like sim.red=false or auto.TURRET_SIGN=-1
-#   ./run_sim.sh mc out.json 300          300 runs with random robot and field variation
+#   bash run_sim.sh                          build only
+#   bash run_sim.sh one out.json [options]   one run. Options look like sim.red=false or auto.TURRET_SIGN=-1
+#   bash run_sim.sh mc out.json 300          300 runs with random robot and field variation
 #   python3 plot.py out.json plot.png     picture of a "one" run
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
