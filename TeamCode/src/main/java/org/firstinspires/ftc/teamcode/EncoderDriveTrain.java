@@ -185,7 +185,7 @@ public class EncoderDriveTrain extends LinearOpMode {
 
             // --- Servos & Drive Speed ---
             if (gamepad2.a) flap.setPosition(0);
-            else flap.setPosition(.3);
+            if (gamepad2.b) flap.setPosition(.3);
             if (gamepad1.a) ramp.setPosition(0);
             if (gamepad1.b) ramp.setPosition(.8);
 
