@@ -14,6 +14,7 @@ import java.util.*;
  *   java zsim.Runner mc   out.json runs [overrides...]      (random variation each run)
  */
 public class Runner {
+    static double[] nominalEnd = null;
 
     public static void main(String[] args) throws Exception {
         String mode = args[0], out = args[1];
@@ -22,6 +23,13 @@ public class Runner {
         List<String> overrides = Arrays.asList(args).subList(idx, args.length);
 
         Map<String, Object> autoDefaults = snapshotAuto();
+
+        // A perfect run (no random variation) tells us where the robot is SUPPOSED to end up.
+        restoreAuto(autoDefaults);
+        SimConfig nom = new SimConfig();
+        for (String o : overrides) apply(nom, o);
+        nominalEnd = (double[]) runOnce(nom, false).get("finalPose");
+
         List<Map<String, Object>> results = new ArrayList<>();
         for (int i = 0; i < runs; i++) {
             restoreAuto(autoDefaults);
@@ -76,6 +84,16 @@ public class Runner {
         r.put("pickedUp", world.picked);
         r.put("leftInRobot", world.stored);
         r.put("finalPose", new double[]{SimWorld.round(world.x), SimWorld.round(world.y), SimWorld.round(world.h)});
+        // AUTO points: TIP 20 (enough good preload shots), LEAVE 3, PARK 5 (ended close to the planned spot)
+        boolean tip = preGood >= cfg.ballsToTip;
+        boolean leave = Math.hypot(world.x - world.startXf, world.y - world.startYf) >= cfg.leaveMinIn;
+        double endMiss = nominalEnd == null ? 0 : Math.hypot(world.x - nominalEnd[0], world.y - nominalEnd[1]);
+        boolean park = crash == null && endMiss <= cfg.parkTolIn;
+        r.put("tip", tip);
+        r.put("leave", leave);
+        r.put("park", park);
+        r.put("endMissIn", SimWorld.round(endMiss));
+        r.put("points", (tip ? 20 : 0) + (leave ? 3 : 0) + (park ? 5 : 0));
         r.put("warnings", world.warnings);
         r.put("launches", world.launches);
         r.put("phases", world.phases);
@@ -86,10 +104,17 @@ public class Runner {
     @SuppressWarnings("unchecked")
     static Map<String, Object> summarize(List<Map<String, Object>> rs) {
         int n = rs.size(), crashes = 0, all4pre = 0, anyPre = 0, cycle2 = 0, early = 0, hive = 0, notDone = 0;
-        List<Double> done = new ArrayList<>(), aim = new ArrayList<>(), spd = new ArrayList<>();
+        int tips = 0, leaves = 0, parks = 0, pts = 0, noTag = 0;
+        List<Double> done = new ArrayList<>(), aim = new ArrayList<>(), spd = new ArrayList<>(), miss = new ArrayList<>();
         int good = 0, launched = 0;
         for (Map<String, Object> r : rs) {
             if (r.get("crash") != null) crashes++;
+            if ((Boolean) r.get("tip")) tips++;
+            if ((Boolean) r.get("leave")) leaves++;
+            if ((Boolean) r.get("park")) parks++;
+            pts += (Integer) r.get("points");
+            miss.add((Double) r.get("endMissIn"));
+            if ((Integer) r.get("launched") == 0) noTag++;
             int pre = (Integer) r.get("goodPreloadShots");
             if (pre == 4) all4pre++;
             if (pre > 0) anyPre++;
@@ -112,10 +137,16 @@ public class Runner {
         }
         Map<String, Object> s = new LinkedHashMap<>();
         s.put("runs", n);
+        s.put("avgAutoPoints", SimWorld.round(pts / (double) n));
+        s.put("tipRate", SimWorld.round(tips / (double) n));
+        s.put("parkRate", SimWorld.round(parks / (double) n));
+        s.put("leaveRate", SimWorld.round(leaves / (double) n));
+        s.put("runsNoShots", noTag);
+        s.put("nominalEnd", nominalEnd);
+        s.put("endMissIn_p50_p95_max", pct(miss));
         s.put("crashes", crashes);
         s.put("runsAll4PreloadsGood", all4pre);
         s.put("runsAnyPreloadGood", anyPre);
-        s.put("runsWithCycle2", cycle2);
         s.put("goodShots", good);
         s.put("launched", launched);
         s.put("runsWithEarlyLaunch", early);
@@ -126,7 +157,7 @@ public class Runner {
         s.put("speedErrPct_p50_p95_max", pct(spd));
         List<Map<String, Object>> worst = new ArrayList<>();
         for (Map<String, Object> r : rs) {
-            if ((Integer) r.get("goodPreloadShots") < 4 && worst.size() < 5) {
+            if (((Integer) r.get("points") < 28) && worst.size() < 5) {
                 Map<String, Object> w = new LinkedHashMap<>(r);
                 w.remove("phases");
                 worst.add(w);

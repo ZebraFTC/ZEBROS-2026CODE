@@ -34,6 +34,8 @@ public class SimWorld {
     final SimServo flap, ramp;
     double flyTps = 0;            // physical flywheel speed (positive = shooting direction)
     double turretTicks = 0, turretVel = 0, turretEncoderZero = 0;
+    final double[] wheelIn = new double[4], wheelV = new double[4], wheelZero = new double[4]; // FL FR BL BR
+    double startXf, startYf;
 
     // game pieces
     int stored, pollenLeft;
@@ -68,6 +70,7 @@ public class SimWorld {
         x = cfg.startX * mirror;
         y = cfg.startY;
         h = cfg.red ? cfg.startHeadingDeg : 180 - cfg.startHeadingDeg;
+        startXf = x; startYf = y;
 
         // mount = which way the motor is physically installed. Left drive motors are flipped, like a real robot.
         fl = new SimMotor(-1); bl = new SimMotor(-1); fr = new SimMotor(1); br = new SimMotor(1);
@@ -158,10 +161,15 @@ public class SimWorld {
         double wfl = dead(fl.physical()), wfr = dead(fr.physical()), wbl = dead(bl.physical()), wbr = dead(br.physical());
         double f = (wfl + wfr + wbl + wbr) / 4, s = (wfl - wfr - wbl + wbr) / 4, t = (wfl - wfr + wbl - wbr) / 4;
         double vFd = f * cfg.driveMaxIps * cfg.driveScale;
-        double vSd = s * cfg.driveMaxIps * cfg.strafeEff * cfg.driveScale;
+        double vSd = s * cfg.driveMaxIps * cfg.strafeEff * cfg.driveScale * (1 + Math.signum(s) * cfg.strafeAsym / 2);
         double wd = -t * cfg.turnMaxDps * cfg.driveScale + cfg.strafeDriftDps * s;
         double a = Math.min(1, dt / cfg.driveTau);
         vF += (vFd - vF) * a; vS += (vSd - vS) * a; w += (wd - w) * a;
+        double[] wp = {wfl, wfr, wbl, wbr};
+        for (int i = 0; i < 4; i++) {          // wheel surface travel, for the drive encoders
+            wheelV[i] += (wp[i] * cfg.driveMaxIps * cfg.driveScale - wheelV[i]) * a;  // wheels don't feel strafe slip
+            wheelIn[i] += wheelV[i] * dt;
+        }
         double hr = Math.toRadians(h);
         x += (vF * Math.cos(hr) + vS * Math.sin(hr)) * dt;
         y += (vF * Math.sin(hr) - vS * Math.cos(hr)) * dt;
@@ -239,7 +247,7 @@ public class SimWorld {
 
     double turretRightDeg() {
         double deg = turretTicks / cfg.turretTicksPerDeg;
-        return cfg.turretPositiveIsRight ? deg : -deg;
+        return (cfg.turretPositiveIsRight ? deg : -deg) + cfg.turretZeroErrDeg;
     }
 
     /** Nearest upward-facing CELL of our alliance: {cx, cy}. */
@@ -287,7 +295,9 @@ public class SimWorld {
         launches.add(m);
         if (phase == null || !phase.startsWith("shoot")) warn(String.format("A ball was launched during '%s' at %.1f s (not while shooting)", phase, matchTime()));
         flyTps *= (1 - cfg.ballDropFrac);
+        if (!sagged) { cfg.driveScale *= (1 - cfg.batterySag); sagged = true; }
     }
+    boolean sagged = false;
 
     List<LLResultTypes.FiducialResult> detect() {
         List<LLResultTypes.FiducialResult> out = new ArrayList<>();
@@ -306,6 +316,10 @@ public class SimWorld {
             double Z = fwd * Math.cos(p) + vz * Math.sin(p);
             double Ydown = fwd * Math.sin(p) - vz * Math.cos(p);
             double X = -left;
+            // camera mounted a little crooked (yaw): rotate what it sees
+            double e = Math.toRadians(cfg.camYawErrDeg);
+            double Xr = X * Math.cos(e) + Z * Math.sin(e), Zr = -X * Math.sin(e) + Z * Math.cos(e);
+            X = Xr; Z = Zr;
             if (Z <= 0.1) continue;
             double tx = Math.toDegrees(Math.atan2(X, Z));
             double ty = Math.toDegrees(Math.atan2(-Ydown, Z));
@@ -317,7 +331,9 @@ public class SimWorld {
             double px = cfg.tagSizeIn * Math.cos(Math.toRadians(offNormal)) * fpx / dist;
             if (px < cfg.minTagPx) continue;
             tx += rng.nextGaussian() * cfg.txNoiseDeg;
-            Position pos = new Position(DistanceUnit.INCH, X, Ydown, Z, 0).toUnit(DistanceUnit.METER);
+            double pn = cfg.poseNoiseFrac * dist;   // 3D position from one small tag is noisy
+            Position pos = new Position(DistanceUnit.INCH, X + rng.nextGaussian() * pn, Ydown + rng.nextGaussian() * pn,
+                    Z + rng.nextGaussian() * pn, 0).toUnit(DistanceUnit.METER);
             out.add(new LLResultTypes.FiducialResult((int) tg[0], tx, ty, new Pose3D(pos, new YawPitchRollAngles(0, 0, 0))));
         }
         return out;
@@ -339,8 +355,10 @@ public class SimWorld {
         public Direction getDirection() { return dir; }
         public void setPower(double p) { power = Math.max(-1, Math.min(1, p)); }
         public double getPower() { return power; }
+        int wheel() { return this == fl ? 0 : this == fr ? 1 : this == bl ? 2 : this == br ? 3 : -1; }
         public void setMode(RunMode m) {
             if (m == RunMode.STOP_AND_RESET_ENCODER && this == turret) turretEncoderZero = turretTicks;
+            if (m == RunMode.STOP_AND_RESET_ENCODER && wheel() >= 0) wheelZero[wheel()] = wheelIn[wheel()];
             mode = m;
         }
         public RunMode getMode() { return mode; }
@@ -351,6 +369,8 @@ public class SimWorld {
         public boolean isBusy() { return this == turret && Math.abs(target + turretEncoderZero - turretTicks) > 10; }
         public int getCurrentPosition() {
             if (this == turret) return (int) Math.round((turretTicks - turretEncoderZero) * dirSign() * mount);
+            int wi = wheel();
+            if (wi >= 0) return (int) Math.round((wheelIn[wi] - wheelZero[wi]) * cfg.driveTicksPerIn * dirSign() * mount);
             return 0;
         }
         public double getVelocity() {
