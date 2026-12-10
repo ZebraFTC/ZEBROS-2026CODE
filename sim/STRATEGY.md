@@ -1,5 +1,53 @@
 # Auto strategy: what the sim says (Dec 9)
 
+## Auto V2 (Dec 10): the auto in this repo now
+
+"Zebros Auto V2 RED" and "Zebros Auto V2 BLUE" replace the earlier "Zebros Auto RED/BLUE". The code is still
+in ZebrosAutoBase.java. The earlier version tested further down is in the git history (commit 008dfc9).
+
+1. Drive forward `FORWARD_IN` (8 in) with the drive encoders.
+2. Strafe right (BLUE: left) until our HIVE tag shows up in 3 camera frames in a row.
+3. Aim the turret and confirm it stays on target for 5 fresh camera frames in a row.
+4. Shoot the preloads. Balls only feed while the flywheel is at speed and the aim still holds.
+5. Park: strafe back the same distance (encoders), then drive forward `PARK_FORWARD_IN` (18 in).
+   The turret swings back to straight ahead on the way.
+
+It never shoots without a confirmed aim, and it parks even if it didn't shoot. At `PARK_BY_SEC` (23 s)
+it stops whatever it's doing and goes to park.
+
+**Encoders.** Every drive move is measured in inches with the drive motor encoders. If they don't count
+(wire unplugged), the auto notices after 0.4 s and uses timed moves for the rest of the match.
+With no turret, the robot turns back to where it was pointing before it parks (IMU, encoders, or time).
+
+**3D aim is on** (`USE_3D_AIM`, with `CAM_PITCH_DEG = 30` and `CAM_FWD_IN = 5`). Measure the real camera
+tilt and how far the lens sits in front of the turret's center, and put those in.
+
+**Don't drive too far forward.** The tags are up high. In the sim, 10 in forward put the tag right at
+the top edge of the camera view, and about 4% of runs never saw it. 8 in fixed that.
+
+400 runs each, with the same random real-robot errors as below:
+
+| Setup | Avg AUTO points | TIP | PARK | Done by (95%) |
+|---|---|---|---|---|
+| **RED** (encoders, 3D aim) | **27.9** | **100%** | **100%** | 11.3 s |
+| BLUE | 28.0 | 100% | 100% | 11.3 s |
+| Encoders off (timed moves) | 27.7 | 98% | 100% | 10.7 s |
+| Encoders unplugged (auto falls back to time) | 27.7 | 98% | 100% | 10.7 s |
+| Rough field, encoders | 27.6 | 98% | 100% | 11.6 s |
+| Rough field, timed moves | 26.7 | 94% | 98% | 11.0 s |
+| Rough field, encoders + IMU | 28.0 | 100% | 100% | 11.5 s |
+| No turret (robot turns to aim) | 28.0 | 100% | 100% | 12.9 s |
+| 40% bad camera frames | 27.8 | 99% | 100% | 12.4 s |
+| Plain tx aim like TeleOp (`USE_3D_AIM = false`) | 21.0 | 65% | 100% | 11.3 s |
+
+No run crashed or launched a ball outside the shoot step. On the rough field, timed moves touched the HIVE
+base in 56 of 400 runs. With encoders it was 1. A backwards turret still misses every shot, so check
+`TURRET_SIGN` by eye.
+
+The rest of this file is about the earlier version (commit 008dfc9).
+
+## Earlier version (with strafe back and park)
+
 We don't have odometry. All we have is the Limelight (AprilTags), the turret encoder, the IMU in the
 Control Hub, and maybe the drive motor encoders. So I ran the simple auto in the sim with every option
 on and off, 400 runs each, to see what actually gets points.

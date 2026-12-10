@@ -15,7 +15,7 @@ bash run_sim.sh one red.json                         # one RED run
 bash run_sim.sh one blue.json sim.red=false          # one BLUE run
 bash run_sim.sh one test.json auto.TURRET_SIGN=-1    # change an auto setting
 bash run_sim.sh mc many.json 300                     # 300 runs with random variation
-bash run_sim.sh mc many.json 300 auto.STOP_WHEN_CENTERED=true   # try an option over 300 runs
+bash run_sim.sh mc many.json 300 auto.USE_3D_AIM=false   # try an option over 300 runs
 python3 plot.py red.json red.png                  # picture of a run (needs matplotlib)
 ```
 

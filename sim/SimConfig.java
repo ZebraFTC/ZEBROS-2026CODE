@@ -32,6 +32,7 @@ public class SimConfig {
     public double batterySagMax = 0.08;      // Monte Carlo: up to this much slower after shooting
     public double robotHalf = 9;             // 18 in robot
     public double driveTicksPerIn = 537.7 / (Math.PI * 104.0 / 25.4); // drive encoders (goBILDA 312, 104 mm)
+    public boolean driveEncodersWork = true;  // false = encoder wires unplugged (always reads 0)
 
     // Flywheel (guess: 6000 rpm bare motor, 28 ticks/rev, b0 = 4000 means tau ~0.7 s)
     public double flyFreeTps = 2800;

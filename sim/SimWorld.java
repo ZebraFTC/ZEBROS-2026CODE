@@ -370,7 +370,7 @@ public class SimWorld {
         public int getCurrentPosition() {
             if (this == turret) return (int) Math.round((turretTicks - turretEncoderZero) * dirSign() * mount);
             int wi = wheel();
-            if (wi >= 0) return (int) Math.round((wheelIn[wi] - wheelZero[wi]) * cfg.driveTicksPerIn * dirSign() * mount);
+            if (wi >= 0) return cfg.driveEncodersWork ? (int) Math.round((wheelIn[wi] - wheelZero[wi]) * cfg.driveTicksPerIn * dirSign() * mount) : 0;
             return 0;
         }
         public double getVelocity() {
@@ -413,8 +413,10 @@ public class SimWorld {
 
     static class SimTelemetry implements Telemetry {
         String phase = "init";
+        String result = "-";
         public Object addData(String caption, Object value) {
             if ("Phase".equals(caption)) phase = String.valueOf(value);
+            if ("Result".equals(caption)) result = String.valueOf(value);
             return null;
         }
         public Object addData(String caption, String format, Object... args) {

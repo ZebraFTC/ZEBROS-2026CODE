@@ -70,6 +70,7 @@ public class Runner {
         r.put("crash", crash);
         r.put("opModeReturnedAt", SimWorld.round(returnedAt));
         r.put("doneAt", SimWorld.round(crash == null && returnedAt < cfg.autoSec ? returnedAt : Double.NaN));
+        r.put("result", world.tel.result);
         r.put("firstTagSeenAt", SimWorld.round(world.firstTagSeenAt));
         int good = 0, preGood = 0, total = world.launches.size();
         for (Map<String, Object> l : world.launches) {
@@ -105,10 +106,12 @@ public class Runner {
     static Map<String, Object> summarize(List<Map<String, Object>> rs) {
         int n = rs.size(), crashes = 0, all4pre = 0, anyPre = 0, cycle2 = 0, early = 0, hive = 0, notDone = 0;
         int tips = 0, leaves = 0, parks = 0, pts = 0, noTag = 0;
+        Map<String, Integer> resultCounts = new TreeMap<>();
         List<Double> done = new ArrayList<>(), aim = new ArrayList<>(), spd = new ArrayList<>(), miss = new ArrayList<>();
         int good = 0, launched = 0;
         for (Map<String, Object> r : rs) {
             if (r.get("crash") != null) crashes++;
+            resultCounts.merge(String.valueOf(r.get("result")), 1, Integer::sum);
             if ((Boolean) r.get("tip")) tips++;
             if ((Boolean) r.get("leave")) leaves++;
             if ((Boolean) r.get("park")) parks++;
@@ -142,6 +145,7 @@ public class Runner {
         s.put("parkRate", SimWorld.round(parks / (double) n));
         s.put("leaveRate", SimWorld.round(leaves / (double) n));
         s.put("runsNoShots", noTag);
+        s.put("results", resultCounts);
         s.put("nominalEnd", nominalEnd);
         s.put("endMissIn_p50_p95_max", pct(miss));
         s.put("crashes", crashes);
