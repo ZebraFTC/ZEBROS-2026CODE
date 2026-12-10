@@ -12,8 +12,10 @@ public class SimConfig {
     public boolean red = true;
     public long seed = 1;
 
-    // Start pose (RED values; BLUE is mirrored across x = 0 automatically)
-    public double startX = -63, startY = 0, startHeadingDeg = 0;
+    // Start pose (RED values; BLUE is mirrored across x = 0 automatically).
+    // GUESS for the simple auto: facing the HIVE, off to the left of it, so the camera can't see the
+    // tags until we strafe right. startX = -63 is touching the alliance wall.
+    public double startX = -52, startY = 40, startHeadingDeg = 0;
 
     // Drivetrain (guess: goBILDA 312 rpm, 104 mm mecanum)
     public double driveMaxIps = 60;          // forward speed at power 1
@@ -23,7 +25,13 @@ public class SimConfig {
     public double driveTau = 0.12;           // how fast speed changes (s)
     public double driveScale = 1.0;          // battery / carpet variation
     public double strafeDriftDps = 0.0;      // mecanum robots twist a little when strafing
+    public double strafeAsym = 0.0;          // strafes this much faster right than left (0.05 = 5%)
+    public double batterySag = 0.0;          // drive gets this much slower once the flywheel has shot
+    public double strafeDriftRange = 4;      // Monte Carlo: twist while strafing, +/- deg/s
+    public double strafeAsymRange = 0.08;    // Monte Carlo: right vs left strafe speed, +/- fraction
+    public double batterySagMax = 0.08;      // Monte Carlo: up to this much slower after shooting
     public double robotHalf = 9;             // 18 in robot
+    public double driveTicksPerIn = 537.7 / (Math.PI * 104.0 / 25.4); // drive encoders (goBILDA 312, 104 mm)
 
     // Flywheel (guess: 6000 rpm bare motor, 28 ticks/rev, b0 = 4000 means tau ~0.7 s)
     public double flyFreeTps = 2800;
@@ -43,6 +51,8 @@ public class SimConfig {
     public double turretFullPowerErrTicks = 40;
     public boolean turretPositiveIsRight = true;
     public double turretHardStopDeg = 90;
+    public double turretZeroErrDeg = 0;      // turret wasn't exactly straight when INIT zeroed it
+    public double turretZeroErrRange = 2.5;  // Monte Carlo: +/- this much (0 = homing sensor)
 
     // Limelight 3A on the chassis
     public boolean limelightPresent = true;
@@ -56,6 +66,8 @@ public class SimConfig {
     public double txNoiseDeg = 0.3;
     public double blurDps = 150;             // spinning faster than this blurs the image
     public double frameDropProb = 0.0;       // chance a camera frame misses the tags (glare, bad decode)
+    public double camYawErrDeg = 0;          // camera mounted a little crooked
+    public double poseNoiseFrac = 0.01;      // 3D tag position noise, as a fraction of distance
 
     // Field (approximate BIOBUZZ layout from the game manual)
     public double tagSizeIn = 3.25;
@@ -71,6 +83,11 @@ public class SimConfig {
     public int pollenAtPickup = 4;
     public double pickupEverySec = 0.30;
     public double pickupMinFwdIps = 2;
+
+    // Scoring (AUTO): TIP 20, LEAVE 3, PARK 5
+    public int ballsToTip = 3;               // up CELL starts with 3 NECTAR; ~3 POLLEN more tips it
+    public double parkTolIn = 9;             // "parked" = ended within this far of where a perfect run ends
+    public double leaveMinIn = 12;           // "left" = ended at least this far from the start
 
     // Loop and match
     public double loopSec = 0.012, loopJitter = 0.003;
@@ -92,7 +109,7 @@ public class SimConfig {
     public void randomize(Random r) {
         driveScale *= 0.90 + 0.20 * r.nextDouble();
         strafeEff = 0.70 + 0.20 * r.nextDouble();
-        strafeDriftDps = (r.nextDouble() - 0.5) * 8;
+        strafeDriftDps = (r.nextDouble() - 0.5) * 2 * strafeDriftRange;
         startY += (r.nextDouble() - 0.5) * 3;
         startHeadingDeg += (r.nextDouble() - 0.5) * 6;
         flyTau = 0.55 + 0.40 * r.nextDouble();
@@ -100,5 +117,11 @@ public class SimConfig {
         camPitchDeg += (r.nextDouble() - 0.5) * 6;
         wheelDeadband = 0.04 + 0.04 * r.nextDouble();
         loopSec = 0.010 + 0.008 * r.nextDouble();
+        // Real-robot errors the timed paths and the aim can't see
+        strafeAsym = (r.nextDouble() - 0.5) * 2 * strafeAsymRange;
+        batterySag = batterySagMax * r.nextDouble();
+        turretZeroErrDeg = (r.nextDouble() - 0.5) * 2 * turretZeroErrRange;
+        camYawErrDeg = (r.nextDouble() - 0.5) * 3;           // +/- 1.5 deg
+        frameDropProb = Math.max(frameDropProb, 0.20 * r.nextDouble());
     }
 }
