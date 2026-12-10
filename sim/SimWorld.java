@@ -159,6 +159,11 @@ public class SimWorld {
 
         // --- drivetrain
         double wfl = dead(fl.physical()), wfr = dead(fr.physical()), wbl = dead(bl.physical()), wbr = dead(br.physical());
+        double rawS = (fl.physical() - fr.physical() - bl.physical() + br.physical()) / 4;
+        double rawF = (fl.physical() + fr.physical() + bl.physical() + br.physical()) / 4;
+        if (cfg.strafeStall > 0 && Math.abs(rawS) <= cfg.strafeStall && Math.abs(rawF) < 0.05 && Math.abs(rawS) > 0.01) {
+            wfl = wfr = wbl = wbr = 0;   // heavy robot: too little strafe power, wheels don't turn
+        }
         double f = (wfl + wfr + wbl + wbr) / 4, s = (wfl - wfr - wbl + wbr) / 4, t = (wfl - wfr + wbl - wbr) / 4;
         double vFd = f * cfg.driveMaxIps * cfg.driveScale;
         double vSd = s * cfg.driveMaxIps * cfg.strafeEff * cfg.driveScale * (1 + Math.signum(s) * cfg.strafeAsym / 2);

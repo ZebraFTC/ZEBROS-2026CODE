@@ -22,6 +22,7 @@ public class SimConfig {
     public double strafeEff = 0.80;          // strafing is slower than driving
     public double turnMaxDps = 220;          // spin speed at turn power 1
     public double wheelDeadband = 0.06;      // wheel power below this doesn't move the robot
+    public double strafeStall = 0.0;         // pure strafe at or below this power: wheels stall, robot doesn't move
     public double driveTau = 0.12;           // how fast speed changes (s)
     public double driveScale = 1.0;          // battery / carpet variation
     public double strafeDriftDps = 0.0;      // mecanum robots twist a little when strafing
