@@ -19,23 +19,34 @@ import org.firstinspires.ftc.robotcore.external.navigation.Position;
 import org.firstinspires.ftc.teamcode.Mechanisms.ADRC_driver;
 
 /**
- * Zebros 30415 BIOBUZZ auto, V2 ("Zebros Auto V2 RED/BLUE"). Simple version: find the HIVE, aim, shoot the preloads, park.
+ * Zebros 30415 BIOBUZZ auto, V3 ("Zebros Auto V3 RED/BLUE"). Simple version: find the HIVE, aim, shoot the preloads.
  *
  * We don't have odometry, so we use the AprilTags on our HIVE to know when we're in a spot we can shoot from.
  *
+ * V3 fixes (Dec 10 robot test: it drove forward, never strafed, then drove forward again and stopped):
+ *   - Forward move is now 5 in (was 8).
+ *   - Strafe was way too weak (0.35 power). TeleOp needs a 1.7x strafe boost, so 0.35 barely moved the robot.
+ *     Now it starts at 0.5, and if the wheels still aren't turning it pushes harder, up to 0.8.
+ *   - Practice tags 1, 2, 3 (what TeleOp tracks) now count too. Before, only the real field tags (30-45) counted,
+ *     so on a practice field it never "saw" a tag, gave up, and drove 18 in forward to park.
+ *   - The park drive is OFF for now (PARK_ENABLED), so the only forward move is the 5 in one.
+ *   - The Driver Station now shows every tag ID the camera sees, wheel ticks, and strafe power.
+ *
  * The plan:
- *   1. Drive forward a set distance (drive encoders). The flywheel spins up while we drive (the flap stays closed).
+ *   1. Drive forward FORWARD_IN (5 in). The flywheel spins up while we drive (the flap stays closed).
  *   2. Strafe to the side (right on RED, left on BLUE) until the Limelight sees one of OUR HIVE tags
  *      in a few camera frames in a row. Then stop.
  *   3. Aim the turret at the tag (or turn the robot if there's no turret).
  *      We only call it "aimed" once the aim stays on target for several fresh camera frames in a row.
  *   4. Shoot the preloaded balls. Balls only feed while the flywheel is at speed AND we're still aimed.
  *      If the aim slips, feeding pauses until it's back.
- *   5. Park: strafe back the same distance we strafed out, then drive forward into the parking spot.
- *      The turret swings back to straight ahead on the way (TeleOp zeroes it at INIT).
+ *   5. Only if PARK_ENABLED: strafe back the same distance we strafed out, then drive forward into the parking spot.
+ *      Either way the turret swings back to straight ahead at the end (TeleOp zeroes it at INIT).
  *
- * If we never see our tag, or we can't confirm the aim, we DON'T shoot. We still park.
- * At PARK_BY_SEC we stop whatever we're doing and go park, so there's always time.
+ * If we never see our tag, or we can't confirm the aim, we DON'T shoot.
+ * At PARK_BY_SEC we stop whatever we're doing (and park, if PARK_ENABLED).
+ *
+ * If it does something weird, read "Result" and "Camera sees" on the Driver Station after the run.
  *
  * Encoders: the drive wheels measure every move in inches (forward, strafe back, park), and cap how far we strafe.
  * The turret encoder aims, and the flywheel encoder keeps the shooter at speed.
@@ -58,25 +69,34 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
     // To check DRIVE_TICKS_PER_IN: push the robot forward exactly 24 in during INIT and read "Drive" on the screen.
     public static boolean USE_DRIVE_ENCODERS = true;
     public static double DRIVE_TICKS_PER_IN = 537.7 / (Math.PI * 104.0 / 25.4); // goBILDA 312 rpm, 104 mm mecanum wheels
-    // PLACEHOLDER: how far to drive forward off the wall. Don't go too far: the tags are up high, and if we get
-    // too close they leave the top of the camera view. In the sim, 10 in was already too close in some runs.
-    public static double FORWARD_IN = 8.0;
-    public static double MAX_STRAFE_IN = 48.0;      // still no tag after strafing this far (wheel inches)? don't shoot, just park
+    // How far to drive forward off the wall before looking for the tag. The tags are up high, so don't get too close.
+    // If the robot goes a lot more or less than 5 in, fix DRIVE_TICKS_PER_IN (see "Calibrate" on the INIT screen).
+    public static double FORWARD_IN = 5.0;
+    public static double MAX_STRAFE_IN = 48.0;      // still no tag after strafing this far (wheel inches)? give up, don't shoot
+    public static double SLOW_DOWN_IN = 3.0;        // ease off power over the last few inches so it doesn't overshoot
+    public static double MIN_DRIVE_POWER = 0.20;    // lowest power while slowing down (has to still move the robot)
+    public static double ENCODER_CHECK_SEC = 0.25;  // wheels haven't counted by then? the encoders aren't working, use time
+
+    // ---------- Park (OFF for now) ----------
+    // Turn this on once the forward + strafe + tag part works. It strafes back, then drives forward PARK_FORWARD_IN.
+    public static boolean PARK_ENABLED = false;
     public static double PARK_FORWARD_IN = 18.0;    // PLACEHOLDER: forward into the parking spot after strafing back
     public static double PARK_RETURN_SCALE = 1.0;   // 1.0 = strafe back exactly as far as we went out. Less = stop short
-    public static double SLOW_DOWN_IN = 4.0;        // ease off power over the last few inches so it doesn't overshoot
-    public static double MIN_DRIVE_POWER = 0.20;    // lowest power while slowing down (has to still move the robot)
-    public static double ENCODER_CHECK_SEC = 0.4;   // wheels haven't counted by then? the encoders aren't working, use time
-
-    // ---------- Driving ----------
-    public static double FORWARD_POWER = 0.40;
-    public static double FORWARD_SEC = 0.50;        // only used if the drive encoders aren't working
     public static double PARK_POWER = 0.40;
     public static double PARK_FORWARD_SEC = 0.80;   // only used if the drive encoders aren't working
-    public static double PARK_BY_SEC = 23.0;        // stop strafing/aiming/shooting at this time and go park
-    public static double STRAFE_POWER = 0.35;       // keep it slow so the camera can read tags while moving
+    public static double PARK_BY_SEC = 23.0;        // stop strafing/aiming/shooting at this time (and park if PARK_ENABLED)
+
+    // ---------- Driving ----------
+    public static double FORWARD_POWER = 0.35;
+    public static double FORWARD_SEC = 0.30;        // only used if the drive encoders aren't working (about 5 in)
+    // Strafe power. 0.35 was too weak to move the robot sideways (TeleOp boosts strafe 1.7x for a reason).
+    // It starts at STRAFE_POWER. If the wheel encoders say the wheels are barely turning, it adds 0.1 every
+    // quarter second, up to STRAFE_MAX_POWER.
+    public static double STRAFE_POWER = 0.50;
+    public static double STRAFE_MAX_POWER = 0.80;
+    public static double STRAFE_MIN_SPEED_IPS = 6.0; // wheels slower than this (inches per second) = push harder
     public static double MIN_STRAFE_SEC = 0.0;      // strafe at least this long before a tag can stop us
-    public static double MAX_STRAFE_SEC = 4.0;      // time limit on the strafe too, in case the encoders aren't working
+    public static double MAX_STRAFE_SEC = 3.0;      // time limit on the strafe too, in case the encoders aren't working
     public static double LAST_LOOK_SEC = 0.75;      // after the strafe times out, look once more sitting still
     public static double SETTLE_SEC = 0.25;         // short stop after each move so the robot settles
     public static double STRAFE_SIGN = 1.0;         // flip to -1 if RED strafes left instead of right
@@ -88,6 +108,10 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
     // An empty list {} means "any tag counts".
     public static int[] RED_TAG_IDS = {30, 31, 32, 33, 34, 35, 36, 37};
     public static int[] BLUE_TAG_IDS = {38, 39, 40, 41, 42, 43, 44, 45};
+    // Practice tags. TeleOp's turret tracks 1, 2, 3, so that's probably what's on your practice field.
+    // With this on, they count for BOTH alliances. Turn it off at competition if tags 1-3 are on the real field.
+    public static boolean ACCEPT_PRACTICE_TAGS = true;
+    public static int[] PRACTICE_TAG_IDS = {1, 2, 3};
     public static boolean AIM_AT_CELL_CENTER = true; // average the 4 tags on a CELL's sticker instead of aiming at one corner
     public static int FRAMES_TO_DETECT = 3;         // need our tag in this many fresh camera frames in a row to stop strafing
     public static long MAX_RESULT_AGE_MS = 250;     // ignore old Limelight results
@@ -199,6 +223,9 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
     private double turnAtAimStart = 0;   // wheel turn reading before aiming, so we can turn back
     private double aimTurnSec = 0;       // (turn power x seconds) while aiming, for the rough timed turn back
     private double lastDt = 0;
+    private double strafePower = 0;      // strafe power we ended up using (it goes up if the wheels stall)
+    private String allTagsSeen = "none"; // every tag ID the camera sees right now, even ones we ignore
+    private final java.util.TreeSet<Integer> idsThisRun = new java.util.TreeSet<>();   // every ID seen since START
 
     // =====================================================================
     // Main
@@ -216,6 +243,11 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
             telemetry.addData("IMU", imu != null ? "on" : "off");
             telemetry.addData("Drive", "%s | forward %.1f in | strafe %.1f in",
                     USE_DRIVE_ENCODERS ? "encoders" : "time", forwardInches(), strafeInches());
+            telemetry.addData("Wheel ticks", wheelTicksText());
+            telemetry.addData("Calibrate", "push the robot forward exactly 24 in, then DRIVE_TICKS_PER_IN = %.1f (now %.1f)",
+                    avgWheelTicks() / 24.0, DRIVE_TICKS_PER_IN);
+            telemetry.addData("Forward / park", "%.1f in forward | park %s", FORWARD_IN, PARK_ENABLED ? "ON" : "OFF");
+            telemetry.addData("Practice tags", ACCEPT_PRACTICE_TAGS ? "1, 2, 3 count (turn off for competition)" : "off");
             addTagTelemetry();
             telemetry.update();
         }
@@ -261,8 +293,8 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
         }
         if (timeToPark() && !result.startsWith("ran out")) result += " (hit PARK_BY_SEC)";
 
-        // 5. Park (the turret swings back to straight ahead on the way), then stop.
-        park();
+        // 5. Park if it's turned on (the turret swings back to straight ahead on the way), then stop.
+        if (PARK_ENABLED) park();
         finish();
     }
 
@@ -280,6 +312,9 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
         tagFrames = 0;
         ElapsedTime t = new ElapsedTime();
         boolean found = false;
+        strafePower = STRAFE_POWER;
+        double lastIn = startIn;
+        ElapsedTime rampT = new ElapsedTime();
         while (opModeIsActive() && t.seconds() < MAX_STRAFE_SEC && !timeToPark()) {
             updateAll();
             if (t.seconds() >= MIN_STRAFE_SEC && tagFrames >= FRAMES_TO_DETECT) {
@@ -287,7 +322,17 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
                 break;
             }
             if (encodersOk && Math.abs(strafeInches() - startIn) >= MAX_STRAFE_IN) break;   // went far enough, give up
-            drive(0, side * STRAFE_POWER, 0);
+
+            // Wheels barely turning? Push harder. Checked every quarter second, after it's had time to get going.
+            if (encodersOk && rampT.seconds() >= 0.25) {
+                double wheelSpeed = Math.abs(strafeInches() - lastIn) / rampT.seconds();
+                if (t.seconds() > 0.4 && wheelSpeed < STRAFE_MIN_SPEED_IPS) {
+                    strafePower = Math.min(STRAFE_MAX_POWER, strafePower + 0.1);
+                }
+                lastIn = strafeInches();
+                rampT.reset();
+            }
+            drive(0, side * strafePower, 0);
         }
         strafeOutSec = t.seconds();
         stopDrive();
@@ -400,7 +445,8 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
 
         phase = "strafe back";
         double side = isRed() ? 1 : -1;
-        moveInches(0, -side * STRAFE_POWER, strafeOutIn * PARK_RETURN_SCALE, strafeOutSec * PARK_RETURN_SCALE);
+        double back = Math.max(STRAFE_POWER, strafePower);   // same power that actually moved us on the way out
+        moveInches(0, -side * back, strafeOutIn * PARK_RETURN_SCALE, strafeOutSec * PARK_RETURN_SCALE);
         pause(SETTLE_SEC);
 
         phase = "park";
@@ -522,16 +568,24 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
         if (inches <= 0.25) return;
         boolean sideways = strafe != 0;
         double power = Math.max(Math.abs(fwd), Math.abs(strafe));
-        boolean canCheck = inches > SLOW_DOWN_IN + 2;   // short moves start slow, so don't judge the encoders on them
         double start = sideways ? strafeInches() : forwardInches();
-        double maxSec = inches / 8.0 + 1.5;   // safety stop if something goes wrong
+        double maxSec = inches / 8.0 + 1.0;   // safety stop if something goes wrong
+        double lastDone = 0;
+        ElapsedTime sinceProgress = new ElapsedTime();
         ElapsedTime t = new ElapsedTime();
         while (opModeIsActive() && t.seconds() < maxSec) {
             updateAll();
             double done = Math.abs((sideways ? strafeInches() : forwardInches()) - start);
             double left = inches - done;
             if (left <= 0) break;
-            if (canCheck && t.seconds() > ENCODER_CHECK_SEC && done < 0.5) {
+            if (done > lastDone + 0.1) {
+                lastDone = done;
+                sinceProgress.reset();
+            }
+            if (left < 1.5 && sinceProgress.seconds() > 0.3) break;   // stuck just short of the target, close enough
+            // Even a short move counts a little by ENCODER_CHECK_SEC. Checking short moves too keeps a dead
+            // encoder from driving us way too far.
+            if (inches > 1.5 && t.seconds() > ENCODER_CHECK_SEC && done < 0.3) {
                 // Power is on but the wheels say we haven't moved. Use time for the rest of the auto.
                 encodersOk = false;
                 driveMode = "time (encoders not counting)";
@@ -564,6 +618,18 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
         double t = frontLeft.getCurrentPosition() - frontRight.getCurrentPosition()
                 - backLeft.getCurrentPosition() + backRight.getCurrentPosition();
         return t / 4.0 / DRIVE_TICKS_PER_IN * STRAFE_SIGN;
+    }
+
+    /** Average of the 4 wheel encoders (for the calibration readout). */
+    private double avgWheelTicks() {
+        return (frontLeft.getCurrentPosition() + frontRight.getCurrentPosition()
+                + backLeft.getCurrentPosition() + backRight.getCurrentPosition()) / 4.0;
+    }
+
+    /** Raw ticks for each wheel. If one stays at 0 while the others count, that encoder wire is loose. */
+    private String wheelTicksText() {
+        return "FL " + frontLeft.getCurrentPosition() + " | FR " + frontRight.getCurrentPosition()
+                + " | BL " + backLeft.getCurrentPosition() + " | BR " + backRight.getCurrentPosition();
     }
 
     /** How far the wheels say we turned clockwise, in inches of wheel travel. */
@@ -671,6 +737,7 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
     private void updateVision() {
         boolean seen = false;
         newFrame = false;
+        allTagsSeen = "none";
 
         if (limelight != null) {
             LLResult res = limelight.getLatestResult();
@@ -678,6 +745,16 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
                 long stamp = res.getControlHubTimeStampNanos();
                 newFrame = stamp != lastFrameNanos;
                 lastFrameNanos = stamp;
+
+                // every tag the camera sees, so you can tell "camera sees nothing" from "sees a tag we ignore"
+                StringBuilder ids = new StringBuilder();
+                for (LLResultTypes.FiducialResult fr : res.getFiducialResults()) {
+                    int id = fr.getFiducialId();
+                    if (ids.length() > 0) ids.append(", ");
+                    ids.append(id).append(isOurTag(id) ? "" : " (ignored)");
+                    if (opModeIsActive()) idsThisRun.add(id);
+                }
+                if (ids.length() > 0) allTagsSeen = ids.toString();
 
                 // 1. closest of our tags
                 double bestRank = Double.MAX_VALUE;
@@ -734,6 +811,11 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
     }
 
     private boolean isOurTag(int id) {
+        if (ACCEPT_PRACTICE_TAGS) {
+            for (int allowed : PRACTICE_TAG_IDS) {
+                if (allowed == id) return true;
+            }
+        }
         int[] ids = isRed() ? RED_TAG_IDS : BLUE_TAG_IDS;
         if (ids.length == 0) return true;
         for (int allowed : ids) {
@@ -792,6 +874,8 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
         telemetry.addData("Time", "%.1f s", matchTimer.seconds());
         telemetry.addData("Drive", "%s | forward %.1f in | strafe %.1f in | strafed out %.1f in",
                 driveMode, forwardInches(), strafeInches(), strafeOutIn);
+        telemetry.addData("Strafe power", "%.2f (starts %.2f, max %.2f)", strafePower, STRAFE_POWER, STRAFE_MAX_POWER);
+        telemetry.addData("Wheel ticks", wheelTicksText());
         addTagTelemetry();
         telemetry.addData("Aim", "%s | confirmed frames %d/%d", aimOk ? "ON TARGET" : "not yet",
                 aimFrames, AIM_CONFIRM_FRAMES);
@@ -810,8 +894,10 @@ public abstract class ZebrosAutoBase extends LinearOpMode {
             telemetry.addData("Tag", "ID %d (%d on sticker) | tx %.1f | aim %.1f deg | %.2f m | frames %d",
                     tagId, tagsInCell, tagTx, tagAimDeg, tagDistM, tagFrames);
         } else {
-            telemetry.addData("Tag", "none");
+            telemetry.addData("Tag", "none of ours");
         }
+        telemetry.addData("Camera sees", allTagsSeen);
+        if (opModeIsActive()) telemetry.addData("Tag IDs seen this run", idsThisRun.isEmpty() ? "none" : idsThisRun.toString());
     }
 
     private boolean timeToPark() {
