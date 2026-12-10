@@ -184,10 +184,26 @@ public class EncoderDriveTrain extends LinearOpMode {
             if (gamepad2.dpad_up) targetShootRPM = 4000.0;
 
             // --- Servos & Drive Speed ---
-            if (gamepad2.a) flap.setPosition(0);
-            if (gamepad2.b) flap.setPosition(.3);
+            if (gamepad2.a) {
+                flap.setPosition(0);
+                telemetry.addLine("Flap Open");
+            }
+            if (gamepad2.b) {
+                flap.setPosition(.3);
+                telemetry.addLine("Flap Closed");
+            }
             if (gamepad1.a) ramp.setPosition(0);
             if (gamepad1.b) ramp.setPosition(.8);
+
+            if (gamepad2.x) {
+                intake.setPower(-0.5);
+                transfer.setPower(-0.5);
+
+                sleep(250);
+
+                intake.setPower(0);
+                transfer.setPower(0);
+            }
 
             if (gamepad1.dpad_up) MovePower = 1.25;
             if (gamepad1.dpad_left) MovePower = .95;

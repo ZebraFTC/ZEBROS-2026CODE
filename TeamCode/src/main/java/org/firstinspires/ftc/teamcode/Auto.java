@@ -53,7 +53,6 @@ public class Auto extends LinearOpMode {
         FrontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
         BackLeft.setDirection(DcMotorSimple.Direction.REVERSE);
 
-        ramp.setPosition(.8);
         waitForStart();
 
         if (opModeIsActive()) {

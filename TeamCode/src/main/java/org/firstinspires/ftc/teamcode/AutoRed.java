@@ -38,38 +38,106 @@ public class AutoRed extends LinearOpMode {
         BackLeft = hardwareMap.get(DcMotorEx.class, "BL");
         BackRight = hardwareMap.get(DcMotorEx.class, "BR");
 
-        FrontLeft.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        FrontRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        BackLeft.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-        BackRight.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-
-        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
-
-        FrontRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        BackRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         FrontLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        FrontRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         BackLeft.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        BackRight.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+
+        FrontLeft.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        FrontRight.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        BackLeft.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        BackRight.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+
+        FrontLeft.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        FrontRight.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        BackLeft.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        BackRight.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+
+        shooter.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
 
         FrontLeft.setDirection(DcMotorSimple.Direction.REVERSE);
         BackLeft.setDirection(DcMotorSimple.Direction.REVERSE);
 
-        ramp.setPosition(.8);
         waitForStart();
 
         if (opModeIsActive()) {
-            FrontLeft.setPower(.3);
-            FrontRight.setPower(.3);
-            BackLeft.setPower(.3);
-            BackRight.setPower(.3);
+            drive(100, 100, 100, 100, false);
+            drive(1000, -1000, -1000, 1000, false);
 
-            sleep(1000);
+            shootCycle();
 
-            FrontLeft.setPower(0);
-            FrontRight.setPower(0);
-            BackLeft.setPower(0);
-            BackRight.setPower(0);
+//            FrontLeft.setPower(.3);
+//            FrontRight.setPower(.3);
+//            BackLeft.setPower(.3);
+//            BackRight.setPower(.3);
+//
+//            sleep(1000);
+//
+//            FrontLeft.setPower(0);
+//            FrontRight.setPower(0);
+//            BackLeft.setPower(0);
+//            BackRight.setPower(0);
         }
+    }
 
+    public void shootCycle() {
+        shooter.setPower(0.5);
+        sleep(1250);
+
+        flap.setPosition(0);
+        intake.setPower(1);
+        transfer.setPower(1);
+        sleep(4000);
+
+        intake.setPower(0);
+        transfer.setPower(0);
+        shooter.setPower(0);
+        flap.setPosition(0.3);
+    };
+
+    public void drive(int FLTarget, int FRTarget, int BLTarget, int BRTarget, boolean intakeAndTransfer) {
+        FrontLeft.setTargetPosition(FrontLeft.getCurrentPosition() + FLTarget);
+        FrontRight.setTargetPosition(FrontRight.getCurrentPosition() + FRTarget);
+        BackLeft.setTargetPosition(BackLeft.getCurrentPosition() + BLTarget);
+        BackRight.setTargetPosition(BackRight.getCurrentPosition() + BRTarget);
+
+        FrontLeft.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        FrontRight.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        BackLeft.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        BackRight.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+
+
+        FrontLeft.setPower(MovePower);
+        FrontRight.setPower(MovePower);
+        BackLeft.setPower(MovePower);
+        BackRight.setPower(MovePower);
+
+
+        double timeout = getRuntime() + 5.0;
+
+        while (opModeIsActive()
+                && (FrontLeft.isBusy()
+                || FrontRight.isBusy()
+                || BackLeft.isBusy()
+                || BackRight.isBusy())
+                && getRuntime() < timeout) {
+
+            if (intakeAndTransfer) {
+                intake.setPower(1);
+                transfer.setPower(1);
+                flap.setPosition(0.3);
+            }
+        }
+        stopRobot();
+    }
+
+    private void stopRobot() {
+        FrontLeft.setPower(0);
+        FrontRight.setPower(0);
+        BackLeft.setPower(0);
+        BackRight.setPower(0);
+        intake.setPower(0);
+        transfer.setPower(0);
     }
 }
 
