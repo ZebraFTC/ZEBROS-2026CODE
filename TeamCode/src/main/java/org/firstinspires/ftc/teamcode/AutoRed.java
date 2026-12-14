@@ -22,7 +22,7 @@ public class AutoRed extends LinearOpMode {
     public Servo ramp;
     @Override
     public void runOpMode() {
-        MovePower = .95;
+        MovePower = .5;
         ShootSpeed = 0.25;
         intake = hardwareMap.get(DcMotor.class, "Intake");
         transfer = hardwareMap.get(DcMotor.class, "Transfer");
@@ -61,8 +61,8 @@ public class AutoRed extends LinearOpMode {
         waitForStart();
 
         if (opModeIsActive()) {
-            drive(100, 100, 100, 100, false);
-            drive(1000, -1000, -1000, 1000, false);
+            drive(100, 1, 1, 1, 1, false);
+            drive(500, 1, -1, -1, 1, false);
 
             shootCycle();
 
@@ -95,11 +95,11 @@ public class AutoRed extends LinearOpMode {
         flap.setPosition(0.3);
     };
 
-    public void drive(int FLTarget, int FRTarget, int BLTarget, int BRTarget, boolean intakeAndTransfer) {
-        FrontLeft.setTargetPosition(FrontLeft.getCurrentPosition() + FLTarget);
-        FrontRight.setTargetPosition(FrontRight.getCurrentPosition() + FRTarget);
-        BackLeft.setTargetPosition(BackLeft.getCurrentPosition() + BLTarget);
-        BackRight.setTargetPosition(BackRight.getCurrentPosition() + BRTarget);
+    public void drive(int ticks, int FLTarget, int FRTarget, int BLTarget, int BRTarget, boolean intakeAndTransfer) {
+        FrontLeft.setTargetPosition(FrontLeft.getCurrentPosition() + (ticks*FLTarget));
+        FrontRight.setTargetPosition(FrontRight.getCurrentPosition() + (ticks*FRTarget));
+        BackLeft.setTargetPosition(BackLeft.getCurrentPosition() + (ticks*BLTarget));
+        BackRight.setTargetPosition(BackRight.getCurrentPosition() + (ticks*BRTarget));
 
         FrontLeft.setMode(DcMotor.RunMode.RUN_TO_POSITION);
         FrontRight.setMode(DcMotor.RunMode.RUN_TO_POSITION);
