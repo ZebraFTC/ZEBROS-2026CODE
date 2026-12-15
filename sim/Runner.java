@@ -1,8 +1,7 @@
 package zsim;
 
-import org.firstinspires.ftc.teamcode.ZebrosAutoBase;
-import org.firstinspires.ftc.teamcode.ZebrosAutoBlue;
-import org.firstinspires.ftc.teamcode.ZebrosAutoRed;
+import com.qualcomm.robotcore.eventloop.opmode.LinearOpMode;
+import org.firstinspires.ftc.teamcode.*;
 
 import java.io.FileWriter;
 import java.lang.reflect.Field;
@@ -15,12 +14,32 @@ import java.util.*;
  */
 public class Runner {
     static double[] nominalEnd = null;
+    static Class<?> autoClass = ZebrosAutoBase.class;   // whose public static fields auto.X=... sets
+
+    static Class<?> baseFor(String a) {
+        switch (a) {
+            case "v4": return ZebrosAutoV4Base.class;
+            case "odo": return ZebrosOdoAutoBase.class;
+            case "autored": return AutoRed.class;
+            default: return ZebrosAutoBase.class;
+        }
+    }
+
+    static LinearOpMode make(SimConfig cfg) {
+        switch (cfg.auto) {
+            case "v4": return cfg.red ? new ZebrosAutoV4Red() : new ZebrosAutoV4Blue();
+            case "odo": return cfg.red ? new ZebrosOdoAutoRed() : new ZebrosOdoAutoBlue();
+            case "autored": return new AutoRed();
+            default: return cfg.red ? new ZebrosAutoRed() : new ZebrosAutoBlue();
+        }
+    }
 
     public static void main(String[] args) throws Exception {
         String mode = args[0], out = args[1];
         int idx = 2, runs = 1;
         if (mode.equals("mc")) runs = Integer.parseInt(args[idx++]);
         List<String> overrides = Arrays.asList(args).subList(idx, args.length);
+        for (String o : overrides) if (o.startsWith("sim.auto=")) autoClass = baseFor(o.substring(9));
 
         Map<String, Object> autoDefaults = snapshotAuto();
 
@@ -53,7 +72,7 @@ public class Runner {
 
     static Map<String, Object> runOnce(SimConfig cfg, boolean keepSamples) {
         SimWorld world = new SimWorld(cfg);
-        ZebrosAutoBase auto = cfg.red ? new ZebrosAutoRed() : new ZebrosAutoBlue();
+        LinearOpMode auto = make(cfg);
         auto.hardwareMap = world.hw;
         auto.telemetry = world.tel;
         String crash = null;
@@ -76,7 +95,7 @@ public class Runner {
         for (Map<String, Object> l : world.launches) {
             if ((Boolean) l.get("good")) {
                 good++;
-                if (String.valueOf(l.get("phase")).contains("preloads")) preGood++;
+                if (String.valueOf(l.get("phase")).contains("preloads") || cfg.auto.equals("autored")) preGood++;
             }
         }
         r.put("launched", total);
@@ -108,6 +127,7 @@ public class Runner {
         int tips = 0, leaves = 0, parks = 0, pts = 0, noTag = 0;
         Map<String, Integer> resultCounts = new TreeMap<>();
         List<Double> done = new ArrayList<>(), aim = new ArrayList<>(), spd = new ArrayList<>(), miss = new ArrayList<>();
+        List<Double> ptsList = new ArrayList<>(), goodPre = new ArrayList<>();
         int good = 0, launched = 0;
         for (Map<String, Object> r : rs) {
             if (r.get("crash") != null) crashes++;
@@ -116,6 +136,8 @@ public class Runner {
             if ((Boolean) r.get("leave")) leaves++;
             if ((Boolean) r.get("park")) parks++;
             pts += (Integer) r.get("points");
+            ptsList.add((double) (Integer) r.get("points"));
+            goodPre.add((double) (Integer) r.get("goodPreloadShots"));
             miss.add((Double) r.get("endMissIn"));
             if ((Integer) r.get("launched") == 0) noTag++;
             int pre = (Integer) r.get("goodPreloadShots");
@@ -141,6 +163,10 @@ public class Runner {
         Map<String, Object> s = new LinkedHashMap<>();
         s.put("runs", n);
         s.put("avgAutoPoints", SimWorld.round(pts / (double) n));
+        Collections.sort(ptsList);
+        s.put("points_p5", ptsList.get((int) Math.floor(n * 0.05)));
+        double gp = 0; for (double g : goodPre) gp += g;
+        s.put("avgGoodPreloads", SimWorld.round(gp / n));
         s.put("tipRate", SimWorld.round(tips / (double) n));
         s.put("parkRate", SimWorld.round(parks / (double) n));
         s.put("leaveRate", SimWorld.round(leaves / (double) n));
@@ -180,7 +206,7 @@ public class Runner {
     // --- read/write the auto's public static tuning fields
     static Map<String, Object> snapshotAuto() throws Exception {
         Map<String, Object> m = new HashMap<>();
-        for (Field f : ZebrosAutoBase.class.getFields()) {
+        for (Field f : autoClass.getFields()) {
             if (!java.lang.reflect.Modifier.isStatic(f.getModifiers())) continue;
             Object v = f.get(null);
             if (v instanceof int[]) v = ((int[]) v).clone();
@@ -192,7 +218,7 @@ public class Runner {
 
     static void restoreAuto(Map<String, Object> m) throws Exception {
         for (Map.Entry<String, Object> e : m.entrySet()) {
-            Field f = ZebrosAutoBase.class.getField(e.getKey());
+            Field f = autoClass.getField(e.getKey());
             if (java.lang.reflect.Modifier.isFinal(f.getModifiers())) continue;
             Object v = e.getValue();
             if (v instanceof int[]) v = ((int[]) v).clone();
@@ -202,12 +228,13 @@ public class Runner {
     }
 
     static void setAuto(String key, String value) throws Exception {
-        Field f = ZebrosAutoBase.class.getField(key);
+        Field f = autoClass.getField(key);
         Class<?> t = f.getType();
         if (t == double.class) f.setDouble(null, Double.parseDouble(value));
         else if (t == int.class) f.setInt(null, Integer.parseInt(value));
         else if (t == long.class) f.setLong(null, Long.parseLong(value));
         else if (t == boolean.class) f.setBoolean(null, Boolean.parseBoolean(value));
+        else if (t == String.class) f.set(null, value);
         else if (t == int[].class) {
             String[] p = value.isEmpty() ? new String[0] : value.split(",");
             int[] a = new int[p.length];

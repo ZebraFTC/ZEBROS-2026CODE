@@ -67,9 +67,12 @@ public class SimWorld {
         initStart = SimClock.seconds();
 
         double mirror = cfg.red ? 1 : -1;
-        x = cfg.startX * mirror;
-        y = cfg.startY;
-        h = cfg.red ? cfg.startHeadingDeg : 180 - cfg.startHeadingDeg;
+        double startH = cfg.startHeadingDeg;
+        if (cfg.aimStartAtCell) startH = headingToCellFrom(cfg.startX, cfg.startY);
+        startH += cfg.headingNoiseDeg;
+        x = (cfg.startX + cfg.startDx) * mirror;
+        y = cfg.startY + cfg.startDy;
+        h = cfg.red ? startH : 180 - startH;
         startXf = x; startYf = y;
 
         // mount = which way the motor is physically installed. Left drive motors are flipped, like a real robot.
@@ -96,6 +99,19 @@ public class SimWorld {
             for (int i = 0; i < 4; i++)
                 tags.add(new double[]{c[0] + i, c[1] + offs[i][0], c[2] + offs[i][1], cfg.tagHeightIn, c[0]});
         for (String b : cfg.upCells.split(",")) if (!b.trim().isEmpty()) upBases.add(Integer.parseInt(b.trim()));
+    }
+
+    /** RED start heading so that the planned forward + strafe ends facing our up CELL (nominal strafe slip). */
+    double headingToCellFrom(double sx, double sy) {
+        double cx = -cfg.hiveX, cy = -cfg.cellY;   // RED up CELL (34) in the default layout
+        double hd = 0;
+        for (int i = 0; i < 60; i++) {
+            double hr = Math.toRadians(hd), side = cfg.planStrafeIn * 0.80;
+            double px = sx + cfg.planFwdIn * Math.cos(hr) + side * Math.sin(hr);
+            double py = sy + cfg.planFwdIn * Math.sin(hr) - side * Math.cos(hr);
+            hd = Math.toDegrees(Math.atan2(cy - py, cx - px));
+        }
+        return hd;
     }
 
     // ------------------------------------------------------------------ match flow
@@ -153,14 +169,27 @@ public class SimWorld {
         return Math.abs(p) <= db ? 0 : Math.signum(p) * (Math.abs(p) - db) / (1 - db);
     }
 
+    /** Physical wheel power. RUN_TO_POSITION works like the REV hub: P on the tick error, capped at |power|. */
+    double wheelCmd(SimMotor m, int i) {
+        if (m.mode == DcMotor.RunMode.RUN_TO_POSITION) {
+            double cur = (wheelIn[i] - wheelZero[i]) * cfg.driveTicksPerIn;
+            double err = m.target - cur;
+            if (Math.abs(err) <= 5) return 0;
+            return Math.max(-1, Math.min(1, err / 60.0)) * Math.abs(m.power);
+        }
+        if (m.mode == DcMotor.RunMode.STOP_AND_RESET_ENCODER) return 0;
+        return m.physical();
+    }
+
     void step(double dt) {
         SimClock.advance(dt);
         boolean running = state == State.RUNNING;
 
         // --- drivetrain
-        double wfl = dead(fl.physical()), wfr = dead(fr.physical()), wbl = dead(bl.physical()), wbr = dead(br.physical());
-        double rawS = (fl.physical() - fr.physical() - bl.physical() + br.physical()) / 4;
-        double rawF = (fl.physical() + fr.physical() + bl.physical() + br.physical()) / 4;
+        double pfl = wheelCmd(fl, 0), pfr = wheelCmd(fr, 1), pbl = wheelCmd(bl, 2), pbr = wheelCmd(br, 3);
+        double wfl = dead(pfl), wfr = dead(pfr), wbl = dead(pbl), wbr = dead(pbr);
+        double rawS = (pfl - pfr - pbl + pbr) / 4;
+        double rawF = (pfl + pfr + pbl + pbr) / 4;
         if (cfg.strafeStall > 0 && Math.abs(rawS) <= cfg.strafeStall && Math.abs(rawF) < 0.05 && Math.abs(rawS) > 0.01) {
             wfl = wfr = wbl = wbr = 0;   // heavy robot: too little strafe power, wheels don't turn
         }
@@ -218,13 +247,15 @@ public class SimWorld {
         // --- intake / transfer / launching
         boolean transferOn = transfer.logical() > 0.5;
         boolean intakeOn = intake.logical() > 0.5;
-        if (transferOn && stored > 0 && flap.pos >= cfg.flapPassMin) {
+        boolean flapOpen = cfg.flapOpenLow ? flap.pos <= 0.04 : flap.pos >= cfg.flapPassMin;
+        if (transferOn && stored > 0 && flapOpen) {
             feedClock += dt;
             if (feedClock >= (feedFirst ? cfg.feedFirstSec : cfg.feedIntervalSec)) {
                 launch();
-                feedClock = 0; feedFirst = false;
+                feedClock = rng.nextDouble() < cfg.feedJamProb ? -cfg.feedJamSec : 0;
+                feedFirst = false;
             }
-        } else if (!transferOn || flap.pos < cfg.flapPassMin) {
+        } else if (!transferOn || !flapOpen) {
             feedClock = 0; feedFirst = true;
         }
         if (intakeOn && vF > cfg.pickupMinFwdIps && pollenLeft > 0 && stored < 4 && running) {
@@ -248,7 +279,7 @@ public class SimWorld {
         }
     }
 
-    double targetTps() { return org.firstinspires.ftc.teamcode.ZebrosAutoBase.SHOOT_RPM / 60.0 * 28.0; }
+    double targetTps() { return cfg.idealRpm / 60.0 * 28.0; }
 
     double turretRightDeg() {
         double deg = turretTicks / cfg.turretTicksPerDeg;
@@ -287,7 +318,7 @@ public class SimWorld {
         // CELL opening is ~20 in wide. Call it a good shot if it lands within 5 in of the middle sideways,
         // the flywheel is within 7% of target, and the robot is sitting still.
         double sideMiss = Double.isNaN(aimErr) ? Double.NaN : dist * Math.tan(Math.toRadians(aimErr));
-        boolean good = !Double.isNaN(sideMiss) && Math.abs(sideMiss) <= 5.0 && Math.abs(speedErr) <= 0.07 && speed < 3 && Math.abs(w) < 10;
+        boolean good = !Double.isNaN(sideMiss) && Math.abs(sideMiss) <= cfg.shotTolIn && Math.abs(speedErr) <= cfg.speedTolPct / 100.0 && speed < 3 && Math.abs(w) < 10;
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("t", round(matchTime()));
         m.put("phase", phase);
@@ -371,7 +402,12 @@ public class SimWorld {
         public ZeroPowerBehavior getZeroPowerBehavior() { return zpb; }
         public void setTargetPosition(int pos) { target = pos * dirSign() * mount; }
         public int getTargetPosition() { return target * dirSign() * mount; }
-        public boolean isBusy() { return this == turret && Math.abs(target + turretEncoderZero - turretTicks) > 10; }
+        public boolean isBusy() {
+            if (this == turret) return Math.abs(target + turretEncoderZero - turretTicks) > 10;
+            int wi = wheel();
+            if (wi >= 0 && mode == RunMode.RUN_TO_POSITION) return Math.abs(target - (wheelIn[wi] - wheelZero[wi]) * cfg.driveTicksPerIn) > 5;
+            return false;
+        }
         public int getCurrentPosition() {
             if (this == turret) return (int) Math.round((turretTicks - turretEncoderZero) * dirSign() * mount);
             int wi = wheel();
@@ -404,7 +440,13 @@ public class SimWorld {
         @Override public LLResult getLatestResult() {
             if (!started || lastFrameTime < 0) return null;
             long staleMs = Math.round((now() - lastFrameTime) * 1000 + cfg.latencyMs);
-            return new LLResult(true, staleMs, Math.round(lastFrameTime * 1e9), new ArrayList<>(lastFrame));
+            LLResult r = new LLResult(true, staleMs, Math.round(lastFrameTime * 1e9), new ArrayList<>(lastFrame));
+            if (!lastFrame.isEmpty()) {
+                Position p = new Position(DistanceUnit.INCH, x + rng.nextGaussian() * 1.0, y + rng.nextGaussian() * 1.0, 0, 0)
+                        .toUnit(DistanceUnit.METER);
+                r.setBotpose(new Pose3D(p, new YawPitchRollAngles(h, 0, 0)), lastFrame.size(), 1.2);
+            }
+            return r;
         }
     }
 

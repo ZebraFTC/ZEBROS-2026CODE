@@ -12,6 +12,15 @@ public class SimConfig {
     public boolean red = true;
     public long seed = 1;
 
+    // Which auto to run: v3 (ZebrosAutoBase), v4 (ZebrosAutoV4Base), odo (ZebrosOdoAutoBase), autored (team's AutoRed)
+    public String auto = "v3";
+    // Start pose for the fixed-spot autos (v4, autored, odo): put the robot at (startX, startY) and turn it so
+    // that after planFwdIn forward + planStrafeIn right (wheel inches, strafe really moves strafeEff of that)
+    // it faces the middle of our up CELL. That's how the team lines up AutoRed by hand.
+    public boolean aimStartAtCell = false;
+    public double planFwdIn = 2.4, planStrafeIn = 12.0;
+    public double startPosErrIn = 1.5, startHeadingErrDeg = 3.0;   // Monte Carlo: placement error (+/-)
+
     // Start pose (RED values; BLUE is mirrored across x = 0 automatically).
     // GUESS for the simple auto: facing the HIVE, off to the left of it, so the camera can't see the
     // tags until we strafe right. startX = -63 is touching the alliance wall.
@@ -45,6 +54,16 @@ public class SimConfig {
     public double feedIntervalSec = 0.30;    // then one ball every this many seconds
     public double flapSpeed = 2.0;           // servo units per second
     public double flapPassMin = 0.26;        // flap lets balls through at >= this (0.3 = open, 0 = closed)
+    // TeleOp says gamepad2 A = 0 = "Flap Open", B = 0.3 = "Flap Closed", and AutoRed shoots at 0.
+    // true = that's the real robot (balls pass at flap <= 0.04). false = the old sim assumption (pass at >= 0.26).
+    public boolean flapOpenLow = true;
+    public double feedJamProb = 0.0;         // chance each ball sticks for feedJamSec before it goes
+    public double feedJamSec = 0.6;
+    public double idealRpm = 2300;           // flywheel speed that actually makes the shot (scoring checks this)
+    public double shotTolIn = 5.0;           // a good shot lands within this far of the CELL middle (sideways)
+    public double speedTolPct = 7.0;         // ...and the flywheel is within this % of idealRpm
+    public double flyTauMin = 0.55, flyTauMax = 0.95;       // Monte Carlo: flywheel spin-up time constant range
+    public double ballDropMin = 0.10, ballDropMax = 0.20;   // Monte Carlo: speed lost per ball range
 
     // Turret (435 rpm motor, 75:25)
     public boolean turretPresent = true;
@@ -61,6 +80,7 @@ public class SimConfig {
     public double camFwdIn = 5, camRightIn = 0, camHeightIn = 9, camPitchDeg = 30;
     public double hFovDeg = 54.5, vFovDeg = 42.0;
     public double fps = 50, latencyMs = 20;
+    public double latencyMaxMs = 0;          // Monte Carlo: if > 20, latency is random between 20 and this
     public double maxOffNormalDeg = 70;      // tag seen too edge-on won't decode
     public double minTagPx = 14;             // tag must be at least this many pixels wide
     public double imageWidthPx = 640;
@@ -91,6 +111,9 @@ public class SimConfig {
     public double parkTolIn = 9;             // "parked" = ended within this far of where a perfect run ends
     public double leaveMinIn = 12;           // "left" = ended at least this far from the start
 
+    public double headingNoiseDeg = 0;       // start heading error, added after aimStartAtCell picks the heading
+    public double startDx = 0, startDy = 0;  // start position error (the heading is NOT corrected for it)
+
     // Loop and match
     public double loopSec = 0.012, loopJitter = 0.003;
     public double initSec = 1.0;
@@ -112,10 +135,11 @@ public class SimConfig {
         driveScale *= 0.90 + 0.20 * r.nextDouble();
         strafeEff = 0.70 + 0.20 * r.nextDouble();
         strafeDriftDps = (r.nextDouble() - 0.5) * 2 * strafeDriftRange;
-        startY += (r.nextDouble() - 0.5) * 3;
-        startHeadingDeg += (r.nextDouble() - 0.5) * 6;
-        flyTau = 0.55 + 0.40 * r.nextDouble();
-        ballDropFrac = 0.10 + 0.10 * r.nextDouble();
+        startDx = (r.nextDouble() - 0.5) * 2 * (aimStartAtCell ? startPosErrIn : 0);
+        startDy = (r.nextDouble() - 0.5) * 2 * (aimStartAtCell ? startPosErrIn : 1.5);
+        headingNoiseDeg = (r.nextDouble() - 0.5) * 2 * (aimStartAtCell ? startHeadingErrDeg : 3.0);
+        flyTau = flyTauMin + (flyTauMax - flyTauMin) * r.nextDouble();
+        ballDropFrac = ballDropMin + (ballDropMax - ballDropMin) * r.nextDouble();
         camPitchDeg += (r.nextDouble() - 0.5) * 6;
         wheelDeadband = 0.04 + 0.04 * r.nextDouble();
         loopSec = 0.010 + 0.008 * r.nextDouble();
@@ -125,5 +149,6 @@ public class SimConfig {
         turretZeroErrDeg = (r.nextDouble() - 0.5) * 2 * turretZeroErrRange;
         camYawErrDeg = (r.nextDouble() - 0.5) * 3;           // +/- 1.5 deg
         frameDropProb = Math.max(frameDropProb, 0.20 * r.nextDouble());
+        if (latencyMaxMs > 20) latencyMs = 20 + (latencyMaxMs - 20) * r.nextDouble();
     }
 }

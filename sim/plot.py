@@ -28,7 +28,7 @@ for l in L:
     i=min(range(len(t)),key=lambda k:abs(t[k]-l['t'])); ax.plot(x[i],y[i],'*',color='#2a2' if l['good'] else '#d33',ms=13)
 ngood=sum(1 for l in L if l['good'])
 from matplotlib.lines import Line2D
-ax.legend(handles=[Line2D([],[],color='#555',lw=2,label='drive forward, then strafe to find tag'),Line2D([],[],color='#e90',lw=2,label='aim'),
+ax.legend(handles=[Line2D([],[],color='#555',lw=2,label='drive forward, then strafe'),Line2D([],[],color='#e90',lw=2,label='aim'),
     Line2D([],[],color='#76c',lw=2,label='strafe back'),Line2D([],[],color='#09c',lw=2,label='park forward'),
     Line2D([],[],marker='*',color='#2a2',ls='',ms=11,label='shots: %d of %d on target' % (ngood, len(L))),
     Rectangle((0,0),1,1,fc='#d33',alpha=0.35,label='red CELL facing up')],loc='lower left',fontsize=8,framealpha=0.9)
@@ -42,7 +42,7 @@ for l in L: a1.axvline(l['t'],color='#2a2',lw=0.8,alpha=0.6)
 a1.set_ylabel('flywheel RPM'); a1.legend(fontsize=8,loc='lower right'); a1.set_title('Flywheel, flap and turret during AUTO',fontsize=11)
 a1.set_ylim(0,2800); plt.setp(a1.get_xticklabels(),visible=False)
 a2.plot(t,tur,color='#36c',lw=1.6,label='turret angle (deg, + = right)')
-a2b=a2.twinx(); a2b.fill_between(t,[f for f in flap],step='mid',color='#2a2',alpha=0.25,label='flap (0.3 = open)'); a2b.set_ylim(0,1.2); a2b.set_yticks([0,0.3]); a2b.set_ylabel('flap')
+a2b=a2.twinx(); a2b.fill_between(t,[f for f in flap],step='mid',color='#2a2',alpha=0.25,label='flap position (TeleOp: 0 = open)'); a2b.set_ylim(0,1.2); a2b.set_yticks([0,0.3]); a2b.set_ylabel('flap')
 for l in L: a2.axvline(l['t'],color='#2a2',lw=0.8,alpha=0.6)
 a2.set_xlabel('match time (s)'); a2.set_ylabel('turret (deg)')
 a2.set_xlim(0, max(10, (r.get('doneAt') or 28) + 2))

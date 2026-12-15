@@ -8,4 +8,5 @@ public class Limelight3A {
     public void stop() { }
     public boolean isConnected() { return true; }
     public LLResult getLatestResult() { return null; }
+    public boolean updateRobotOrientation(double yawDeg) { return true; }
 }

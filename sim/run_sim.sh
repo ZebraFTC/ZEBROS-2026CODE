@@ -13,8 +13,13 @@ TEAMCODE="${TEAMCODE:-$HERE/../TeamCode/src/main/java/org/firstinspires/ftc/team
 BUILD="${TMPDIR:-/tmp}/zebros-sim-build"   # outside the repo so nothing gets committed by accident
 rm -rf "$BUILD" && mkdir -p "$BUILD/src" "$BUILD/classes"
 
-for f in ZebrosAutoBase.java ZebrosAutoRed.java ZebrosAutoBlue.java; do
-  sed 's/System\.nanoTime()/zsim.SimClock.nanoTime()/g' "$TEAMCODE/$f" > "$BUILD/src/$f"
+for f in ZebrosAutoBase.java ZebrosAutoRed.java ZebrosAutoBlue.java \
+         ZebrosAutoV4Base.java ZebrosAutoV4Red.java ZebrosAutoV4Blue.java \
+         ZebrosOdoAutoBase.java ZebrosOdoAutoRed.java ZebrosOdoAutoBlue.java AutoRed.java \
+         Mechanisms/ShooterFeeder.java Mechanisms/HiveTagCamera.java odometry/*.java; do
+  for g in "$TEAMCODE"/$f; do
+    sed 's/System\.nanoTime()/zsim.SimClock.nanoTime()/g' "$g" > "$BUILD/src/$(basename "$g")"
+  done
 done
 cp "$TEAMCODE/Mechanisms/ADRC_driver.java" "$BUILD/src/"
 

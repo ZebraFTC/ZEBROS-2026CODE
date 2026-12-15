@@ -16,6 +16,8 @@ public abstract class LinearOpMode {
     public final boolean isStopRequested() { return SimWorld.get().isStopRequested(); }
     public final boolean isStarted() { return SimWorld.get().isStarted(); }
     public void waitForStart() { while (opModeInInit()) SimWorld.get().loopTick(); }
+    private final double createdAt = zsim.SimClock.seconds();
+    public double getRuntime() { return zsim.SimClock.seconds() - createdAt; }
     public final void idle() { SimWorld.get().loopTick(); }
     public final void sleep(long ms) {
         double end = zsim.SimClock.seconds() + ms / 1000.0;

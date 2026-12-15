@@ -1,4 +1,102 @@
-# Auto strategy: what the sim says (Dec 9)
+# Auto strategy: what the sim says
+
+## Auto V4 (Dec 15): Claude + ChatGPT
+
+V3 didn't work on the robot, and the team went back to a fixed-ticks auto (`AutoRed`). Two things we found:
+
+1. **V3 has the flap backwards.** TeleOp says gamepad2 A sets the flap to 0 and calls it "Flap Open", B sets 0.3 and
+   calls it "Flap Closed". `AutoRed` shoots at 0 too. V3 opens to 0.3 to shoot, so (if TeleOp is right) no ball ever
+   reaches the flywheel. The sim now models the flap the TeleOp way (`sim.flapOpenLow=true`), and V3 scores 0%.
+2. **V3 only shoots if it finds the tag.** With no camera it scores nothing.
+
+**V4** ("Zebros Auto V4 RED/BLUE", `ZebrosAutoV4Base.java`) is simple on purpose:
+
+1. Drive to a fixed spot with the wheel encoders: the same 100 ticks forward + 500 ticks strafe as `AutoRed`
+   (2.4 in + 12 in). The encoders also keep the robot from twisting. Flywheel spins up (ADRC) on the way.
+2. Look for our HIVE tag for up to 1 s. Saw it: turn the robot until it's centered for 3 frames.
+   Didn't see it: shoot anyway from the known spot (a blind shot still tips about half the time or more).
+3. Shoot one ball at a time (`Mechanisms/ShooterFeeder.java`): feed until the flywheel speed dips (a ball went out),
+   stop, let it get back to speed, re-aim if the tag drifted, next ball.
+4. If no ball comes out at all, it tries the flap the other way once and says "FLAP WAS BACKWARDS" on the Driver
+   Station. In the sim that still tips 100% if the flap numbers are swapped (it costs about 1.8 s).
+5. Park is OFF until someone measures the park spot (`PARK_ENABLED`).
+
+The turret stays straight (like TeleOp right now). `AIM_WITH_TURRET = true` aims with the turret instead.
+
+### Claude vs ChatGPT
+
+Ishaan had Claude and ChatGPT (6.2 Sol) work on this together. ChatGPT proposed "V4.1": same plan, but 0.55 drive
+power with a 0.4 s ramp, wait until the robot is still, 3 frames to trust the tag, slower aim (max 0.25 turn,
+1.5 s timeout), flywheel within 3% for 150 ms before each ball, 7% dip = shot, close the flap between balls,
+abort if the flywheel doesn't recover in 1.5 s, stop shooting by 22 s. Both are in the code: `PROFILE = "claude"`
+(default) or `"chatgpt"`. ChatGPT's own Python model guessed 75% TIP for V4 and 81% for V4.1.
+
+Our sim, same random seeds for every row, 400 runs per cell. Start spot = lined up by hand so the fixed path ends
+facing our CELL (`sim.aimStartAtCell=true sim.startX=-52 sim.startY=10`). Cells are TIP rate (avg AUTO points,
+5th-percentile points). Points include LEAVE/PARK as the sim scores them, which is a guess, so look at TIP.
+
+| Auto | base | rough | no camera | heavy robot | drive encoders dead | TIP needs 4 | BLUE |
+|---|---|---|---|---|---|---|---|
+| **V4, Claude timing** | **100%** (26.4, 25) | **100%** (26.4, 25) | **87%** (23.8, 8) | 100% | 100% | 100% | 100% |
+| V4, ChatGPT timing | 100% (26.4, 25) | 100% (26.4, 25) | 87% (23.8, 8) | 100% | 100% | 100% | 100% |
+| Team `AutoRed` | 0% | 1% | 0% | 0% | 0% | 0% | - |
+| V3 as written | 0% | 0% | 0% | 0% | 0% | 0% | 0% |
+| V3 if the flap were the other way | 100% | 97% | 0% | 100% | 100% | 100% | 100% |
+| Odometry skeleton | 100% | 99% | 99% | 100% | 100% | 100% | 100% |
+
+- **rough** = start placed +/-2 in and +/-5 deg off, 40% bad camera frames, 30-250 ms camera lag, 10% feed jams.
+- **heavy robot** = strafing below 0.4 power doesn't move the robot (what the Dec 10 test looked like).
+- `AutoRed` misses because of the open-loop flywheel (0.5 power, 1.25 s wait, then a 4 s continuous feed): in the
+  sim its shots are 15-30% off speed. That depends on our flywheel model, so treat it as a warning, not a fact.
+
+**HARD** (rough + the shot has to land within 3 in and within 4% speed, slow flywheel tau 0.9-1.4 s, 15-25% speed
+lost per ball). This is where the two timings finally differ a little:
+
+| Auto | HARD | HARD, no camera | Done by (p50) | Flywheel error p95 |
+|---|---|---|---|---|
+| **V4, Claude timing** | **94%** (25.2, 8) | 51% | 3.6 s | 1.1% |
+| V4, ChatGPT timing | 94% (25.3, 8) | 50% | 5.0 s | 0.05% |
+| V3 if the flap were the other way | 97% | 0% | 5.3 s | 1.5% |
+| Odometry skeleton | 94% | 61% | 4.3 s | 0.9% |
+
+What decides it is **aim**, not flywheel speed. Errors are the same for every ball in a run (a crooked start
+spot misses all 4), so "TIP needs 4" scores the same as "needs 3". ChatGPT's slower aim gave up on 32 runs
+(Claude's: 8); those fell back to a blind shot. Claude's timing finishes 1.5 s sooner, which leaves time for park
+or a second cycle later. ChatGPT agreed in round 2: "my tighter flywheel gating adds latency without meaningful
+scoring improvement." So V4 defaults to Claude's timing (plus a 0.25 s power ramp, which ChatGPT wanted kept),
+and ChatGPT's is one setting away.
+
+**Biggest lever left: start the robot square.** The blind shot is only as good as the start heading.
+ChatGPT's suggestion: square the robot against the wall with two contact points at least 12 in apart, or a
+removable alignment jig (it says rule G302 allows pre-match alignment tools). Sim, HARD case:
+
+| Start placement | With camera | No camera (blind) |
+|---|---|---|
+| +/-2 in, +/-5 deg | 94% | 51% |
+| +/-1 in, +/-1 deg (squared on the wall / jig) | 96% | 66% |
+| +/-2 in, +/-5 deg, 8 in closer to the HIVE | - | 55% |
+
+### ChatGPT round 2 (what changed because of it)
+
+- **LEAVE and PARK** (it checked the TU13 manual): LEAVE = not touching the field wall at the end of AUTO.
+  PARK = at least partly inside our LOADING ZONE (about 23 x 11 in, tape counts). V4 already gets LEAVE if the robot
+  starts against the wall. PARK stays off until someone measures where the LOADING ZONE is from our shooting spot.
+- **Don't reset odometry heading from the CELL tags** (they move when the HIVE tips). The odometry auto now leaves
+  `TAG_HEADING_RESET` off and only uses the camera to trim the aim.
+- **Check the flap by hand before competition** instead of relying on the auto flipping it. V4 keeps the flip as a
+  practice safety net (`FLAP_AUTO_SWAP`), turn it off once the flap is confirmed.
+- Ideas for later: aim with the IMU heading (corrected for camera lag) instead of plain tx, and test a HIVE that a
+  partner tips while we're shooting (the sim can't do that yet).
+
+### What to check on the robot first
+
+1. INIT screen: "Limelight ok", "Camera sees" lists our tag IDs, wheel ticks count up when you push the robot forward.
+2. Flap: if the Driver Station ever says "FLAP WAS BACKWARDS", swap `FLAP_SHOOT` and `FLAP_HOLD`.
+3. Strafe direction: RED must strafe RIGHT. If not, `STRAFE_SIGN = -1`.
+4. Watch the shooting: "shots N" should count 4. If it counts fewer, lower `DIP_FRAC` (the dip is smaller than 6%).
+5. If aimed shots all miss to the same side, change `TX_OFFSET_DEG`.
+
+## Older results (V2/V3)
 
 ## Auto V2 (Dec 10): the auto in this repo now
 
@@ -145,3 +243,12 @@ After TIP 1 there's only 1 of our preloads in it.
 
 The start spot, tag height and camera range are guesses, so drive times and distances have to be
 tuned on the real field. The sim's ball pickup is too easy, so don't trust it for reload plans.
+
+
+## Commands for the Dec 15 tables
+
+```
+bash run_sim.sh          # build
+bash matrix.sh           # first table (writes out/<auto>__<scenario>.json, ~3 min)
+bash hard.sh             # HARD table
+```

@@ -2,8 +2,20 @@
 
 This is **not robot code**. Android Studio doesn't build this folder, and nothing here goes on the robot.
 
-It runs our real `ZebrosAutoBase` auto against a fake robot and field, so we can catch logic bugs before
-we touch the robot. See `STRATEGY.md` for what it found about our auto options. The files named like FTC classes (`LinearOpMode.java`, `DcMotor.java`, `Limelight3A.java`, ...)
+It runs our real auto code against a fake robot and field, so we can catch logic bugs before
+we touch the robot. Pick the auto with `sim.auto=`:
+
+| `sim.auto=` | Runs |
+|---|---|
+| `v4` | Zebros Auto V4 (`ZebrosAutoV4Base`), add `auto.PROFILE=chatgpt` for ChatGPT's timing |
+| `v3` | Zebros Auto V3 (`ZebrosAutoBase`), the default |
+| `autored` | the team's `AutoRed` (fixed ticks, open-loop shooter) |
+| `odo` | the odometry skeleton auto (`ZebrosOdoAutoBase`) |
+
+`auto.NAME=value` changes a setting in whichever auto you picked. For the fixed-spot autos (v4, autored, odo) also
+add `sim.aimStartAtCell=true sim.startX=-52 sim.startY=10`, which lines the robot up like the team does by hand.
+
+See `STRATEGY.md` for what it found about our auto options. The files named like FTC classes (`LinearOpMode.java`, `DcMotor.java`, `Limelight3A.java`, ...)
 are fake versions, used only by the simulator.
 
 ## How to run it
@@ -20,6 +32,16 @@ python3 plot.py red.json red.png                  # picture of a run (needs matp
 ```
 
 Every simulator setting is in `SimConfig.java`, and you can change any of them with `sim.NAME=value`.
+
+## New in Dec 15
+
+- `sim.flapOpenLow=true` (default now): balls pass the flap at 0, like TeleOp ("Flap Open" = 0). `false` = the old
+  assumption (pass at 0.3), which is what V3 was written for.
+- Drive motors in RUN_TO_POSITION work (for AutoRed), and `getRuntime()` exists.
+- Harder test knobs: `sim.shotTolIn`, `sim.speedTolPct`, `sim.feedJamProb`, `sim.latencyMaxMs`, `sim.flyTauMin/Max`,
+  `sim.ballDropMin/Max`, `sim.startPosErrIn`, `sim.startHeadingErrDeg`, `sim.idealRpm`.
+- The Monte Carlo summary has `points_p5` (5th percentile points) and `avgGoodPreloads`.
+- The exact commands for every table in STRATEGY.md are at the bottom of that file.
 
 ## What it checks
 
