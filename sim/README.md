@@ -11,6 +11,7 @@ we touch the robot. Pick the auto with `sim.auto=`:
 | `v3` | Zebros Auto V3 (`ZebrosAutoBase`), the default |
 | `autored` | the team's `AutoRed` (fixed ticks, open-loop shooter) |
 | `odo` | the odometry skeleton auto (`ZebrosOdoAutoBase`) |
+| `teleop_odo` | the "Zebros Odometry Drive Test" TeleOp, driven by a script: add `sim.teleScript=strafe` (or `strafe_nohold`, `turn_release`, `bump`, `poshold_bump`, `field_centric`, `turret_hold`) and `sim.pinpointPresent=true sim.autoSec=4`. `sim.pushAtSec/pushIps/pushDps` bump the robot. |
 
 `auto.NAME=value` changes a setting in whichever auto you picked. For the fixed-spot autos (v4, autored, odo) also
 add `sim.aimStartAtCell=true sim.startX=-52 sim.startY=10`, which lines the robot up like the team does by hand.

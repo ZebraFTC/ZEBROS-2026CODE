@@ -8,6 +8,8 @@ import zsim.SimWorld;
 public abstract class LinearOpMode {
     public HardwareMap hardwareMap;
     public Telemetry telemetry;
+    public com.qualcomm.robotcore.hardware.Gamepad gamepad1 = new com.qualcomm.robotcore.hardware.Gamepad();
+    public com.qualcomm.robotcore.hardware.Gamepad gamepad2 = new com.qualcomm.robotcore.hardware.Gamepad();
 
     public abstract void runOpMode() throws InterruptedException;
 

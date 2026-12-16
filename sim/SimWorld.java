@@ -85,6 +85,7 @@ public class SimWorld {
         if (cfg.turretPresent) hw.put("Turret", turret);
         if (cfg.limelightPresent) hw.put("limelight", new SimLimelight());
         hw.put("imu", new SimImu());
+        if (cfg.pinpointPresent) hw.put("pinpoint", new SimPinpoint());
 
         stored = cfg.preload;
         pollenLeft = cfg.pollenAtPickup;
@@ -145,8 +146,16 @@ public class SimWorld {
     public boolean isStarted() { return state != State.INIT; }
 
     /** One robot loop: move time forward by about one loop period and run physics. */
+    public java.util.function.BiConsumer<Double, Object> driver;   // scripted gamepads for TeleOp tests
+    public Object opMode;
+    boolean pushed = false;
+
     public void loopTick() {
         callsSinceTick = 0;
+        if (driver != null && state == State.RUNNING) driver.accept(matchTime(), opMode);
+        if (!pushed && cfg.pushAtSec >= 0 && state == State.RUNNING && matchTime() >= cfg.pushAtSec) {
+            vS += cfg.pushIps; w += cfg.pushDps; pushed = true;
+        }
         double dt = cfg.loopSec + (rng.nextDouble() * 2 - 1) * cfg.loopJitter;
         int n = Math.max(1, (int) Math.round(dt / 0.001));
         for (int i = 0; i < n; i++) step(dt / n);
@@ -447,6 +456,43 @@ public class SimWorld {
                 r.setBotpose(new Pose3D(p, new YawPitchRollAngles(h, 0, 0)), lastFrame.size(), 1.2);
             }
             return r;
+        }
+    }
+
+    /** Pinpoint: reports the true pose in whatever frame the code set with setPosition(). */
+    class SimPinpoint extends com.qualcomm.hardware.gobilda.GoBildaPinpointDriver {
+        double ox = 0, oy = 0, oh = 0;          // reported = R(dh) * (true - t0) + p0
+        double t0x, t0y, t0h, dh = 0;
+        SimPinpoint() { t0x = x; t0y = y; t0h = h; }
+        double[] rep() {
+            double a = Math.toRadians(dh), dx = x - t0x, dy = y - t0y;
+            return new double[]{ox + dx * Math.cos(a) - dy * Math.sin(a) + rng.nextGaussian() * cfg.pinpointNoiseIn,
+                    oy + dx * Math.sin(a) + dy * Math.cos(a) + rng.nextGaussian() * cfg.pinpointNoiseIn, h + dh};
+        }
+        @Override public void resetPosAndIMU() { setPosition(new org.firstinspires.ftc.robotcore.external.navigation.Pose2D(DistanceUnit.INCH, 0, 0, AngleUnit.DEGREES, 0)); }
+        @Override public void setPosition(org.firstinspires.ftc.robotcore.external.navigation.Pose2D p) {
+            t0x = x; t0y = y; t0h = h;
+            ox = p.getX(DistanceUnit.INCH); oy = p.getY(DistanceUnit.INCH);
+            dh = p.getHeading(AngleUnit.DEGREES) - h;
+        }
+        @Override public double getPosX(DistanceUnit u) { return u.toUnit(rep()[0], DistanceUnit.INCH); }
+        @Override public double getPosY(DistanceUnit u) { return u.toUnit(rep()[1], DistanceUnit.INCH); }
+        @Override public double getHeading(AngleUnit u) {
+            double d = AngleUnit.normalizeDegrees(h + dh);
+            return u == AngleUnit.DEGREES ? d : Math.toRadians(d);
+        }
+        @Override public double getVelX(DistanceUnit u) {
+            double hr = Math.toRadians(h), a = Math.toRadians(dh);
+            double fx = vF * Math.cos(hr) + vS * Math.sin(hr), fy = vF * Math.sin(hr) - vS * Math.cos(hr);
+            return u.toUnit(fx * Math.cos(a) - fy * Math.sin(a), DistanceUnit.INCH);
+        }
+        @Override public double getVelY(DistanceUnit u) {
+            double hr = Math.toRadians(h), a = Math.toRadians(dh);
+            double fx = vF * Math.cos(hr) + vS * Math.sin(hr), fy = vF * Math.sin(hr) - vS * Math.cos(hr);
+            return u.toUnit(fx * Math.sin(a) + fy * Math.cos(a), DistanceUnit.INCH);
+        }
+        @Override public double getHeadingVelocity(org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit u) {
+            return u == org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit.DEGREES ? w : Math.toRadians(w);
         }
     }
 

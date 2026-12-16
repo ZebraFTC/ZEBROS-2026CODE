@@ -3,8 +3,9 @@ package com.qualcomm.hardware.gobilda;
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
+import org.firstinspires.ftc.robotcore.external.navigation.UnnormalizedAngleUnit;
 
-/** SIM STUB. The sim has no Pinpoint (tryGet returns null), this only lets PinpointLocalizer compile. */
+/** SIM STUB. The simulator subclasses this to report the true robot pose (sim.pinpointPresent=true). */
 public class GoBildaPinpointDriver {
     public enum GoBildaOdometryPods { goBILDA_SWINGARM_POD, goBILDA_4_BAR_POD }
     public enum EncoderDirection { FORWARD, REVERSED }
@@ -19,6 +20,9 @@ public class GoBildaPinpointDriver {
     public double getHeading(AngleUnit u) { return 0; }
     public double getVelX(DistanceUnit u) { return 0; }
     public double getVelY(DistanceUnit u) { return 0; }
+    public double getHeadingVelocity(UnnormalizedAngleUnit u) { return 0; }
+    public int getEncoderX() { return 0; }
+    public int getEncoderY() { return 0; }
     public void setPosition(Pose2D p) { }
-    public DeviceStatus getDeviceStatus() { return DeviceStatus.NOT_READY; }
+    public DeviceStatus getDeviceStatus() { return DeviceStatus.READY; }
 }

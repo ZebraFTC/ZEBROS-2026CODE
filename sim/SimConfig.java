@@ -80,7 +80,12 @@ public class SimConfig {
     public double camFwdIn = 5, camRightIn = 0, camHeightIn = 9, camPitchDeg = 30;
     public double hFovDeg = 54.5, vFovDeg = 42.0;
     public double fps = 50, latencyMs = 20;
-    public double latencyMaxMs = 0;          // Monte Carlo: if > 20, latency is random between 20 and this
+    public double latencyMaxMs = 0;
+    // Pinpoint odometry computer (reports the true pose, plus a little noise), and TeleOp test helpers
+    public boolean pinpointPresent = false;
+    public double pinpointNoiseIn = 0.05;
+    public String teleScript = "";            // scripted driver for TeleOp tests (see Runner.script)
+    public double pushAtSec = -1, pushIps = 0, pushDps = 0;   // a bump: sideways speed + spin added at this time          // Monte Carlo: if > 20, latency is random between 20 and this
     public double maxOffNormalDeg = 70;      // tag seen too edge-on won't decode
     public double minTagPx = 14;             // tag must be at least this many pixels wide
     public double imageWidthPx = 640;

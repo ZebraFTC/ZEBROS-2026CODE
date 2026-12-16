@@ -15,7 +15,7 @@ rm -rf "$BUILD" && mkdir -p "$BUILD/src" "$BUILD/classes"
 
 for f in ZebrosAutoBase.java ZebrosAutoRed.java ZebrosAutoBlue.java \
          ZebrosAutoV4Base.java ZebrosAutoV4Red.java ZebrosAutoV4Blue.java \
-         ZebrosOdoAutoBase.java ZebrosOdoAutoRed.java ZebrosOdoAutoBlue.java AutoRed.java \
+         ZebrosOdoAutoBase.java ZebrosOdoAutoRed.java ZebrosOdoAutoBlue.java AutoRed.java ZebrosOdometryDriveTest.java \
          Mechanisms/ShooterFeeder.java Mechanisms/HiveTagCamera.java odometry/*.java; do
   for g in "$TEAMCODE"/$f; do
     sed 's/System\.nanoTime()/zsim.SimClock.nanoTime()/g' "$g" > "$BUILD/src/$(basename "$g")"

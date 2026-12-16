@@ -21,6 +21,7 @@ public class Runner {
             case "v4": return ZebrosAutoV4Base.class;
             case "odo": return ZebrosOdoAutoBase.class;
             case "autored": return AutoRed.class;
+            case "teleop_odo": return ZebrosOdometryDriveTest.class;
             default: return ZebrosAutoBase.class;
         }
     }
@@ -30,6 +31,7 @@ public class Runner {
             case "v4": return cfg.red ? new ZebrosAutoV4Red() : new ZebrosAutoV4Blue();
             case "odo": return cfg.red ? new ZebrosOdoAutoRed() : new ZebrosOdoAutoBlue();
             case "autored": return new AutoRed();
+            case "teleop_odo": return new ZebrosOdometryDriveTest();
             default: return cfg.red ? new ZebrosAutoRed() : new ZebrosAutoBlue();
         }
     }
@@ -63,6 +65,35 @@ public class Runner {
         }
     }
 
+    /** Scripted drivers for the TeleOp tests. t = seconds since START. */
+    static java.util.function.BiConsumer<Double, Object> script(String name) {
+        if (name == null || name.isEmpty()) return null;
+        return (t, om) -> {
+            LinearOpMode op = (LinearOpMode) om;
+            com.qualcomm.robotcore.hardware.Gamepad g1 = op.gamepad1, g2 = op.gamepad2;
+            g1.left_stick_x = 0; g1.left_stick_y = 0; g1.right_stick_x = 0;
+            g1.x = false; g1.y = false; g1.back = false; g2.back = false;
+            boolean tap = t >= 0.2 && t < 0.3;
+            switch (name) {
+                case "strafe": if (t >= 0.5 && t < 2.0) g1.left_stick_x = 1; break;
+                case "strafe_nohold": g1.y = tap; if (t >= 0.5 && t < 2.0) g1.left_stick_x = 1; break;
+                case "turn_release": if (t >= 0.5 && t < 1.2) g1.right_stick_x = 0.6f; break;
+                case "bump": break;   // nothing pressed; sim.pushAtSec bumps the robot
+                case "poshold_bump": g1.x = tap; break;
+                case "field_centric":
+                    g1.back = tap;
+                    if (t >= 0.5 && t < 1.0) g1.right_stick_x = -0.6f;          // turn left
+                    if (t >= 2.0 && t < 2.8) g1.left_stick_y = -1;               // push "forward"
+                    break;
+                case "turret_hold":
+                    g2.back = tap;
+                    if (t >= 0.5 && t < 0.9) g1.right_stick_x = 0.6f;           // turn right
+                    break;
+                default: throw new IllegalArgumentException("unknown teleScript " + name);
+            }
+        };
+    }
+
     static void apply(SimConfig cfg, String o) throws Exception {
         String[] kv = o.split("=", 2);
         if (kv[0].startsWith("sim.")) cfg.set(kv[0].substring(4), kv[1]);
@@ -75,6 +106,8 @@ public class Runner {
         LinearOpMode auto = make(cfg);
         auto.hardwareMap = world.hw;
         auto.telemetry = world.tel;
+        world.opMode = auto;
+        world.driver = script(cfg.teleScript);
         String crash = null;
         try {
             auto.runOpMode();
