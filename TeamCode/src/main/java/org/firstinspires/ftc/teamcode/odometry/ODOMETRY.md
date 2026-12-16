@@ -27,7 +27,38 @@ This folder is the start of odometry for our robot. Nothing in TeleOp uses it, a
 | `DriveToPose` | Drive to a field spot (P control, mecanum) | yes |
 | `FieldConstants` | Goal, start, shoot and park spots | ALL PLACEHOLDERS |
 | `../Mechanisms/HiveTagCamera` | Finds our CELL in the camera (used for the camera trim) | yes |
-| `../ZebrosOdometryTest` | Test OpMode to calibrate the encoders and watch the pose | yes |
+| `../ZebrosOdometryTest` | Test OpMode to calibrate the drive-wheel encoders and watch the pose | yes |
+| `../ZebrosOdometryDriveTest` | EncoderDriveTrain + Pinpoint: heading hold, field-centric, position hold, turret hold | yes (sim-tested) |
+
+## Pinpoint (Dec 15)
+
+The Pinpoint is on Control Hub I2C port 1. Name it `pinpoint` in the robot config (I2C Bus 1,
+"goBILDA Pinpoint Odometry Computer"). Pod positions were measured the team's way (x + = right, y + = forward):
+both about 6 in from center, +/- 1/4 in. `PinpointLocalizer` converts that to goBILDA's direction for you.
+
+### "Zebros Odometry Drive Test" (TeleOp)
+
+Same controls as EncoderDriveTrain, plus:
+
+| Button | What it does | At start |
+|---|---|---|
+| gamepad1 Y | Heading hold: robot keeps pointing the same way when you're not turning | ON |
+| gamepad1 BACK | Field-centric driving | off |
+| gamepad1 RIGHT STICK BUTTON | "Forward is this way now" (and zero the "From start" readout) | |
+| gamepad1 X | Position hold: sticks let go = hold this spot, push back if bumped | off |
+| gamepad2 BACK | Turret hold: turret keeps pointing the same way on the field while the robot turns | off (locked at 0) |
+
+Sim checks (scripted driver, Pinpoint simulated):
+
+| Test | Without | With |
+|---|---|---|
+| Full strafe, robot twists 20 deg/s | ends 30 deg crooked | max 5.5 deg off, ends 0.5 deg |
+| Full strafe, normal twist (4 deg/s) | ends 6 deg crooked | max 0.8 deg off |
+| Spin bump (120 deg/s hit) | - | max 8 deg, back to 0.6 deg in 1.5 s |
+| Side bump (25 in/s hit), position hold | stays 3 in off | max 2.1 in, back to 0.2 in |
+| Fast turn, then let go | - | settles 0.3 deg from where it stopped (no snap back) |
+| Field-centric, robot turned 46 deg, push forward | - | moves the right way on the field |
+| Turret hold, robot turns 36 deg | - | turret stays pointed at the same field direction (within 1 deg) |
 
 ## Aiming from the pose
 
