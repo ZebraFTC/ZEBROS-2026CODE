@@ -30,7 +30,7 @@ import org.firstinspires.ftc.teamcode.odometry.PoseAimer;
 public class ZebrosOdometryTest extends LinearOpMode {
     public static RevHubOrientationOnRobot.LogoFacingDirection HUB_LOGO = RevHubOrientationOnRobot.LogoFacingDirection.UP;
     public static RevHubOrientationOnRobot.UsbFacingDirection HUB_USB = RevHubOrientationOnRobot.UsbFacingDirection.FORWARD;
-    public static double DRIVE_SCALE = 0.4;
+    public static double DRIVE_SCALE = 1;
 
     @Override
     public void runOpMode() {
